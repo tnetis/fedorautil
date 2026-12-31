@@ -5,8 +5,6 @@ tema oscuro propio (`Fedorautil Dark`, siempre oscuro, sin depender del tema
 del sistema). Habla con el backend local de Fedorautil (`fedorautil web`) por
 HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
 
-![Vista principal](screenshots/main.png)
-
 ## Qué hace
 
 - **Instalar / Features / Tweaks**: búsqueda incremental, lista con estado
@@ -24,20 +22,14 @@ HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
 - **Modo oscuro**: paleta fija (#0f141b de fondo, paneles #171e28/#1c2431,
   acento #6fa8ff, OK #5fd08f, aviso #f0c04f, error #ff8178).
 
-| Confirmación del plan | Ajustes |
-|---|---|
-| ![Confirmar plan](screenshots/confirm.png) | ![Ajustes](screenshots/settings.png) |
-
-| Tweaks |
-|---|
-| ![Tweaks](screenshots/tweaks.png) |
-
 ## Iconos y estilo visual
 
 Set propio de 28 iconos SVG monocromos en `gui/assets/icons/`, incrustados en
 el binario con `include_str!` y teñidos en tiempo de ejecución con el color del
 texto o el color semántico (acierto, aviso, error, acento). El diseño sigue las
 [Human Interface Guidelines de Apple sobre iconos](https://developer.apple.com/design/human-interface-guidelines/icons):
+
+![Set de iconos de Fedorautil](assets/icons/preview.png)
 
 - **Un solo lenguaje visual**: rejilla común de 24×24, trazo de 1.8 px con
   extremos y uniones redondeados, mismo nivel de detalle y perspectiva en los
@@ -58,9 +50,6 @@ texto o el color semántico (acierto, aviso, error, acento). El diseño sigue la
 - Las acciones del plan muestran un icono por tipo de paso (instalar, aplicar,
   revertir, actualizar DNF/Flatpak, limpiar) en una ficha de color suave; los
   avisos de root, sesión y reinicio usan candado, salida y encendido.
-
-> Las capturas de `screenshots/` son de la versión anterior al set de iconos;
-> se regenerarán con el binario que compila GitHub Actions.
 
 ## Cómo funciona
 
@@ -124,7 +113,7 @@ FEDORAUTIL_BACKEND='python3 -m fedorautil' fedorautil-gui  # comando alternativo
 
 ```bash
 cd gui
-cargo test          # 15 pruebas: URL/token, SSE, JSON de estado/plan, búsqueda, etiquetas, tema oscuro
+cargo test          # 18 pruebas: URL/token, SSE, JSON de estado/plan, búsqueda, etiquetas, tema oscuro e iconos
 ```
 
 La prueba de integración sin ventana contra el backend real simulado:
@@ -148,18 +137,16 @@ gui/
 │   ├── app.rs     # estado, mensajes, update, suscripciones, vistas y diálogos
 │   ├── icons.rs   # iconos SVG incrustados, tintado y tests del set
 │   └── theme.rs   # paleta oscura y estilos de widgets
-├── assets/icons/  # 28 SVG (rejilla 24×24, trazo 1.8) + marca de la app
-└── screenshots/   # capturas reales de la app (Xvfb)
+└── assets/icons/  # 28 SVG (rejilla 24×24, trazo 1.8) + marca + preview.png
 ```
 
 ## Pendiente / ideas
 
 - Validar en Fedora KDE/Xfce reales (y con escalado HiDPI / Wayland).
 - **Renderer:** el `Cargo.toml` activa `wgpu` + `tiny-skia` (fallback). Las
-  capturas de `screenshots/` se tomaron en un entorno sin GPU (Xvfb + tiny-skia,
-  por eso se ven ligeros artefactos de *damage tracking* al cambiar de
-  diálogo); con `wgpu` en Fedora real está pendiente de confirmar que
-  desaparecen.
+  pruebas visuales iniciales se hicieron con `tiny-skia` en Xvfb (sin GPU); con
+  `wgpu` en Fedora real está pendiente de confirmar el resultado y añadir
+  capturas actualizadas de la interfaz con iconos.
 - Empaquetar en RPM/COPR (el crate usa ~200 dependencias; Fedora exige
   vendorizarlas con `rust2rpm` o usar COPR; alternativa: empaquetar el binario
   compilado).
