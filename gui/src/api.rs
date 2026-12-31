@@ -14,6 +14,7 @@ use std::fmt;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -442,36 +443,57 @@ pub fn spawn_backend() -> Result<(String, Child), String> {
             last_error = "el backend no expone stdout".into();
             continue;
         };
-        let mut reader = BufReader::new(stdout);
+        let (tx, rx) = mpsc::channel::<String>();
+        let program_name = program.clone();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if tx.send(line.clone()).is_err() {
+                            // Nadie escucha ya: drenar el resto para no bloquear al hijo.
+                            let mut sink = String::new();
+                            while reader.read_line(&mut sink).map(|n| n > 0).unwrap_or(false) {
+                                sink.clear();
+                            }
+                            break;
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "fedorautil-gui: no se pudo leer la salida de «{program_name}»: {err}"
+                        );
+                        break;
+                    }
+                }
+            }
+        });
         let deadline = Instant::now() + Duration::from_secs(25);
         let mut url: Option<String> = None;
-        let mut line = String::new();
-        while Instant::now() < deadline {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => {
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match rx.recv_timeout(remaining) {
+                Ok(line) => {
                     if let Some(found) = extract_url(&line) {
                         url = Some(found);
                         break;
                     }
                 }
-                Err(err) => {
-                    eprintln!("fedorautil-gui: no se pudo leer la salida de «{program}»: {err}");
-                    break;
-                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
         if let Some(url) = url {
-            // Drenar el resto de stdout para que el hijo nunca se bloquee.
-            std::thread::spawn(move || {
-                let mut sink = String::new();
-                while reader.read_line(&mut sink).map(|n| n > 0).unwrap_or(false) {
-                    sink.clear();
-                }
-            });
+            drop(rx);
             return Ok((url, child));
         }
+        drop(rx);
         let _ = child.kill();
         let _ = child.wait();
         last_error = format!(
@@ -692,6 +714,7 @@ pub fn read_job_events(
     }
     let mut reader = BufReader::new(response.body_mut().as_reader());
     let mut buffer = Vec::new();
+    let mut saw_terminal = false;
     loop {
         buffer.clear();
         let read = reader
@@ -704,11 +727,15 @@ pub fn read_job_events(
         let line = line.trim_end_matches(['\r', '\n']);
         if let Some(event) = parse_sse_line(line) {
             let terminal = event.is_terminal();
+            saw_terminal = saw_terminal || terminal;
             let keep_going = on_event(event);
             if terminal || !keep_going {
                 break;
             }
         }
+    }
+    if !saw_terminal {
+        return Err("La conexión con el trabajo terminó antes de recibir «finished».".into());
     }
     Ok(())
 }

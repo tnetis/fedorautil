@@ -498,7 +498,12 @@ impl App {
                     } else {
                         *status = "Terminado con errores.".into();
                     }
-                    finished_record = event.record;
+                    finished_record = Some(event.record.unwrap_or_else(|| JobRecord {
+                        status: "failed".into(),
+                        error: Some("El backend no devolvió el resultado del trabajo.".into()),
+                        error_kind: Some("error".into()),
+                        ..JobRecord::default()
+                    }));
                 }
                 _ => {}
             }
