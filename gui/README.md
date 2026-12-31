@@ -113,8 +113,8 @@ binario como artefacto **`fedorautil-gui-linux-x86_64`** (pestaña *Actions* →
 última ejecución → *Artifacts*). No hace falta compilar en local.
 
 Requisitos si quieres compilarlo tú: Rust estable (el `Cargo.lock` actual pide
-1.88+), el repositorio de Fedorautil (Python) para el backend y fuentes del
-sistema instaladas (la GUI usa las fuentes que encuentre fontconfig).
+1.88+), el repositorio de Fedorautil (Python) para el backend y una fuente
+monoespaciada del sistema para los logs (Inter va incrustada en el binario).
 
 ```bash
 # Desde la raíz del repositorio:
@@ -170,7 +170,7 @@ gui/
 │   ├── app.rs     # estado, mensajes, update, suscripciones, vistas y diálogos
 │   ├── icons.rs   # iconos SVG incrustados, tintado y tests del set
 │   └── theme.rs   # paleta oscura, fuentes Inter y estilos de widgets
-├── assets/icons/  # 28 SVG (rejilla 24×24, trazo 1.8) + marca + preview.png
+├── assets/icons/  # 28 SVG (27 iconos + app-mark, rejilla 24×24, trazo 1.8) + preview.png
 ├── assets/fonts/  # Inter Regular/Medium/SemiBold/Bold + licencia OFL
 └── screenshots/   # capturas del binario de CI con el set de iconos
 ```

@@ -7,7 +7,8 @@ IA y personas que continúen el desarrollo.
 ## 1. Qué es Fedorautil
 
 Herramienta para **Fedora tradicional con KDE Plasma o Xfce** (inspirada en
-WinUtil/Linutil) con un **núcleo Python** y tres frontends:
+WinUtil/Linutil) con un **núcleo Python**, tres frontends Python y una GUI de
+escritorio:
 
 - **TUI** (`fedorautil`, Textual) — interfaz por defecto en terminal.
 - **Web local** (`fedorautil web`, servidor HTTP en `127.0.0.1` + frontend sin build).
@@ -29,7 +30,10 @@ backend simulado; **falta validación en Fedora real y el RPM** (ver §8).
    `pkexec` o `sudo`. El helper solo acepta IDs del catálogo instalado en `/usr`
    y una lista cerrada de operaciones (`ALL_OPS`); nunca comandos libres.
    Cualquier operación nueva debe añadirse a esa lista y validarse en
-   `helper.validate_payload` / `_run_step`.
+   `helper.validate_payload` / `_run_step`. En producción se usa siempre el
+   helper del RPM (`/usr/libexec/fedorautil-helper`, que ejecuta Python en modo
+   aislado `-I` desde `/`); el fallback con `PYTHONPATH` al checkout es solo de
+   desarrollo.
 2. **No debilitar la seguridad del sistema ni de la propia app**: no desactivar
    SELinux, firewalld ni actualizaciones de seguridad; no abrir puertos por
    defecto; no tocar la autenticación local (token, cookie `HttpOnly` +
@@ -61,8 +65,9 @@ backend simulado; **falta validación en Fedora real y el RPM** (ver §8).
 8. **Dependencias**: núcleo, CLI, web y helper usan **solo la stdlib de Python
    3.11+**. La TUI puede usar Textual (`python3-textual`, probado en 4.0 y 8.x).
    La GUI usa las features fijadas de iced en `gui/Cargo.toml` (`wgpu`,
-   `tiny-skia`, `svg`, `fira-sans`, `tokio`), `ureq`, `serde`, `serde_json` y
-   `tokio`; no añadas crates sin justificarlo y sin pasar por CI.
+   `tiny-skia`, `svg`, `tokio`); además `ureq`, `serde` y `serde_json` (y
+   `tokio` como dependencia directa). No añadas crates sin justificarlo y sin
+   pasar por CI.
 
 ## 3. Mapa del repositorio
 
@@ -87,7 +92,7 @@ fedorautil/                  # paquete Python
 ├── catalog/apps/*.toml      # apps; catalog/presets/*.toml
 ├── tui/{app.py,screens.py}  # Textual
 ├── web/server.py            # HTTP + SSE + auth; web/static/ sin build
-├── tests/                   # 160 tests unittest (fakes.py, support.py)
+├── tests/                   # 172 tests unittest (fakes.py, support.py)
 ├── docs/linutil.md          # análisis de Linutil y qué adoptar
 ├── gui/                     # GUI Rust + iced (ver gui/README.md)
 │   ├── src/{main,api,app,icons,theme}.rs
@@ -102,9 +107,9 @@ fedorautil/                  # paquete Python
 ## 4. Comandos de desarrollo y verificación
 
 ```bash
-# Tests Python (local). Sin Textual se omiten los 12 de TUI.
-python3 -m unittest discover -s tests -t .            # 160 OK con Textual
-python3 -m unittest tests.test_tui                    # requiere python3-textual
+# Tests Python (local). Sin Textual se omiten los 13 de TUI.
+python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 172 OK con Textual
+python3 -W error::RuntimeWarning -m unittest tests.test_tui          # requiere python3-textual
 node --check fedorautil/web/static/app.js             # sintaxis JS
 
 # Ejecutar
@@ -120,12 +125,12 @@ git push  # Actions: python + gui (x86_64) + gui-aarch64; artefactos:
 
 Notas de entorno:
 
-- En este entorno de desarrollo el directorio del proyecto no admite un `.git`
-  funcional; el flujo es: clonar el repo en `/tmp`, copiar los archivos
-  cambiados, commit y push. Los secretos/temporales se borran al terminar.
 - Ejecutar la app como root está bloqueado a propósito (`_refuse_root`); en
   contenedores de pruebas se usa `WebServer`/`JobRunner` con `FakeContext` y
   `FakeLauncher` desde `tests/support.py`.
+- El helper instalado se ejecuta con `cd /` y `python3 -I` para que el cwd o
+  `PYTHONPATH` del usuario no puedan sombrear el paquete al correr como root.
+  El fallback de desarrollo usa `python3 -P` con el `PYTHONPATH` del repo.
 
 ## 5. Cómo ampliar el catálogo
 
@@ -188,8 +193,9 @@ Reglas prácticas:
 - No incluyas tweaks que Fedora ya aplica por defecto (zram, fstrim, PipeWire)
   ni copias ciegas de ajustes de Windows (p. ej. swappiness con zram).
 - Los features van en `tweaks/features.py` con `section="features"`,
-  `root=True`; si no son reversibles usa `revertible=False` y un `revert_hint`
-  con instrucciones manuales.
+  `root=True` y prefijo `feature.`; el decorador rechaza IDs duplicados y
+  features sin `root=True` o sin ese prefijo. Si no son reversibles usa
+  `revertible=False` y un `revert_hint` con instrucciones manuales.
 
 ### 5.3 Añadir un preset (`fedorautil/catalog/presets/<id>.toml`)
 
@@ -272,17 +278,16 @@ xfce = ["xfce.dark-theme"]
   simples, mismo lenguaje visual, siempre acompañados de etiqueta o título, y
   estados por color/fondo. Para añadir uno: crea el SVG, añade la variante a
   `icons::Icon`, su `include_str!` y súmalo a `ALL` en los tests de
-  `icons.rs`; usa los helpers `icons::icon`, `icon_tile`, `badge_icon` y
-  `icons::app_mark`. La única pieza a color es la marca de la app.
+  `icons.rs`; usa `icons::icon` / `icons::app_mark` (módulo `icons.rs`) y los
+  helpers privados `icon_tile` / `badge_icon` de `app.rs`. La única pieza a
+  color es la marca de la app.
 - **Pruebas**: `cargo test --locked` (en CI). Cubre parseo de URL/SSE/JSON,
   búsqueda, plan sin pasos, etiquetas, tonos de mensaje, iconos y fuentes.
   No hay pruebas de UI interactiva en CI.
 - **Cambios en la API**: si el backend añade campos, actualiza los structs de
   `api.rs` con `#[serde(default)]` y añade un test de deserialización.
 - **Artefactos**: `ci.yml` publica `fedorautil-gui-linux-x86_64` y
-  `fedorautil-gui-linux-aarch64`. El binario aarch64 se puede ejecutar en
-  Alpine aarch64 con `gcompat` y el shim de `__res_init` para pruebas de
-  captura, pero eso es solo andamiaje de desarrollo.
+  `fedorautil-gui-linux-aarch64`; ambos son binarios dinámicos contra glibc.
 
 ## 7. Seguridad y datos
 
@@ -294,13 +299,16 @@ xfce = ["xfce.dark-theme"]
 - No añadas endpoints que ejecuten comandos arbitrarios ni parámetros que
   acaben en `sh -c`; todos los comandos se construyen como listas `argv`.
 - En la web, el token va en la URL una sola vez y se cambia por cookie; no lo
-  escribas en logs ni en el DOM.
+  escribas en logs ni en el DOM (salvo la impresión única de la URL en consola).
+- El helper valida `job_id` estricto (sin `.`/`..`), que el sistema sea Fedora
+  tradicional con dnf, el `desktop` opcional del payload, los `requires` de
+  apps/tweaks y que `user` coincida con `PKEXEC_UID`/`SUDO_UID` si existen.
 
 ## 8. Pruebas, CI y validación pendiente
 
 `.github/workflows/ci.yml` ejecuta en cada push/PR:
 
-1. `python`: tests unittest con Textual + `node --check`.
+1. `python`: tests unittest con Textual y `-W error::RuntimeWarning` + `node --check`.
 2. `gui`: Rust estable, `cargo test --locked`, `cargo build --release --locked`
    (x86_64) y artefacto.
 3. `gui-aarch64`: compilación cruzada `aarch64-unknown-linux-gnu` con
@@ -323,7 +331,8 @@ tampoco se ha probado en Fedora.
    Rust, haz push y espera a que **los tres jobs de CI estén en verde**.
 4. Actualiza capturas de `gui/screenshots/` solo si vienen del binario de CI y
    reflejan la UI actual.
-5. Al cambiar la versión, hazlo en `pyproject.toml`, `fedorautil/__init__.py`
-   y `gui/Cargo.toml`; etiqueta `vX.Y.Z` (el workflow se dispara con tags).
+5. Al cambiar la versión, hazlo en `pyproject.toml`, `fedorautil/__init__.py`,
+   `gui/Cargo.toml`, `gui/Cargo.lock` y `packaging/fedorautil.spec` (Version y
+   changelog); etiqueta `vX.Y.Z` (el workflow se dispara con tags).
 6. Mensajes de commit en español, imperativos y concretos; no mezcles cambios
    de producto con refactors grandes no relacionados.
