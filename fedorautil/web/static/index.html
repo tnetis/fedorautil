@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fedorautil</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">F</span>
+      <div>
+        <h1>Fedorautil</h1>
+        <p id="distro-line" class="muted small">Cargando estado del sistema…</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="version" class="badge"></span>
+      <button id="refresh-btn" class="btn ghost" type="button" title="Volver a detectar el estado del sistema">Recargar</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <nav id="tabs" class="tabs" role="tablist" aria-label="Secciones"></nav>
+
+  <main id="main" class="main" aria-live="polite">
+    <p class="muted loading">Cargando estado del sistema…</p>
+  </main>
+
+  <footer class="actionbar">
+    <span id="status" class="muted small" aria-live="polite"></span>
+    <div class="action-buttons">
+      <button id="undo-btn" class="btn" type="button" hidden>Deshacer último cambio</button>
+      <button id="apply-btn" class="btn primary" type="button" hidden disabled>Aplicar seleccionados</button>
+    </div>
+  </footer>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Confirmar plan</h2>
+    <p id="confirm-subtitle" class="muted"></p>
+    <div id="confirm-body" class="dialog-body"></div>
+    <div class="dialog-buttons">
+      <button id="confirm-cancel" class="btn" type="button">Cancelar</button>
+      <button id="confirm-accept" class="btn primary" type="button">Aplicar</button>
+    </div>
+  </dialog>
+
+  <dialog id="job-dialog" class="dialog dialog-wide" aria-labelledby="job-title">
+    <h2 id="job-title">Ejecutando…</h2>
+    <p id="job-status" class="job-status" aria-live="polite"></p>
+    <div id="job-log" class="log" role="log" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="result-dialog" class="dialog" aria-labelledby="result-title">
+    <h2 id="result-title">Resultado</h2>
+    <div id="result-body" class="dialog-body"></div>
+    <div class="dialog-buttons">
+      <button id="result-close" class="btn primary" type="button">Cerrar</button>
+    </div>
+  </dialog>
+
+  <dialog id="message-dialog" class="dialog" aria-labelledby="message-title">
+    <h2 id="message-title">Aviso</h2>
+    <div id="message-body" class="dialog-body"></div>
+    <div class="dialog-buttons">
+      <button id="message-close" class="btn primary" type="button">Cerrar</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

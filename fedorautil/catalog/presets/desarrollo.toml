@@ -1,0 +1,6 @@
+id = "desarrollo"
+name = "Desarrollo"
+summary = "Git, Neovim, tmux, VS Code, Podman Desktop y Distrobox, con el diario de systemd limitado."
+apps = ["git", "neovim", "tmux", "vscode", "podman-desktop", "distrobox"]
+features = []
+tweaks = ["journald.limit"]

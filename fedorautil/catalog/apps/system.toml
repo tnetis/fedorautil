@@ -1,0 +1,74 @@
+# Herramientas del sistema.
+
+[[apps]]
+id = "btop"
+name = "btop"
+summary = "Monitor de recursos en terminal: CPU, memoria, discos y red."
+category = "system"
+source = "dnf"
+package = "btop"
+
+[[apps]]
+id = "fastfetch"
+name = "Fastfetch"
+summary = "Muestra la información del sistema con estilo en la terminal."
+category = "system"
+source = "dnf"
+package = "fastfetch"
+
+[[apps]]
+id = "gparted"
+name = "GParted"
+summary = "Editor gráfico de particiones."
+category = "system"
+source = "dnf"
+package = "gparted"
+risk = "medium"
+
+[[apps]]
+id = "mission-center"
+name = "Mission Center"
+summary = "Monitor de recursos gráfico: procesos, CPU, RAM, disco y red."
+category = "system"
+source = "flatpak"
+package = "io.missioncenter.MissionCenter"
+
+[[apps]]
+id = "flatseal"
+name = "Flatseal"
+summary = "Gestiona los permisos de las aplicaciones Flatpak instaladas."
+category = "system"
+source = "flatpak"
+package = "com.github.tchx84.Flatseal"
+
+[[apps]]
+id = "gearlever"
+name = "Gearlever"
+summary = "Integra AppImages en el menú de aplicaciones y las mantiene actualizadas."
+category = "system"
+source = "flatpak"
+package = "it.mijorus.gearlever"
+
+[[apps]]
+id = "warehouse"
+name = "Warehouse"
+summary = "Administra apps Flatpak: información, datos, versiones y remotos."
+category = "system"
+source = "flatpak"
+package = "io.github.flattool.Warehouse"
+
+[[apps]]
+id = "keepassxc"
+name = "KeePassXC"
+summary = "Gestor de contraseñas local con archivos KDBX."
+category = "utilities"
+source = "dnf"
+package = "keepassxc"
+
+[[apps]]
+id = "flameshot"
+name = "Flameshot"
+summary = "Capturas de pantalla con anotaciones y subida opcional."
+category = "utilities"
+source = "flatpak"
+package = "org.flameshot.Flameshot"

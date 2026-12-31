@@ -1,0 +1,49 @@
+# Desarrollo: editores, herramientas de terminal y contenedores.
+
+[[apps]]
+id = "vscode"
+name = "Visual Studio Code"
+summary = "Editor de código de Microsoft, con extensiones y depuración integrada."
+category = "development"
+source = "flatpak"
+package = "com.visualstudio.code"
+
+[[apps]]
+id = "git"
+name = "Git"
+summary = "Control de versiones distribuido (paquete del sistema)."
+category = "development"
+source = "dnf"
+package = "git"
+
+[[apps]]
+id = "neovim"
+name = "Neovim"
+summary = "Editor de texto modal, extensible y muy rápido."
+category = "development"
+source = "dnf"
+package = "neovim"
+
+[[apps]]
+id = "tmux"
+name = "tmux"
+summary = "Multiplexor de terminal: varias sesiones y paneles."
+category = "development"
+source = "dnf"
+package = "tmux"
+
+[[apps]]
+id = "podman-desktop"
+name = "Podman Desktop"
+summary = "Interfaz gráfica para contenedores y Kubernetes con Podman."
+category = "development"
+source = "flatpak"
+package = "io.podman_desktop.PodmanDesktop"
+
+[[apps]]
+id = "distrobox"
+name = "Distrobox"
+summary = "Crea entornos de otras distribuciones integrados en tu terminal."
+category = "development"
+source = "dnf"
+package = "distrobox"

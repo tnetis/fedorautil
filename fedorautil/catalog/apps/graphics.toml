@@ -1,0 +1,41 @@
+# Diseño gráfico, ilustración, 3D y fotografía.
+
+[[apps]]
+id = "gimp"
+name = "GIMP"
+summary = "Editor de imágenes rasterizadas: retoque, capas y filtros."
+category = "graphics"
+source = "flatpak"
+package = "org.gimp.GIMP"
+
+[[apps]]
+id = "inkscape"
+name = "Inkscape"
+summary = "Editor de gráficos vectoriales SVG, con herramientas profesionales."
+category = "graphics"
+source = "flatpak"
+package = "org.inkscape.Inkscape"
+
+[[apps]]
+id = "krita"
+name = "Krita"
+summary = "Pintura digital e ilustración, ideal para dibujo y cómic."
+category = "graphics"
+source = "flatpak"
+package = "org.kde.krita"
+
+[[apps]]
+id = "blender"
+name = "Blender"
+summary = "Suite de modelado 3D, animación, render y edición de vídeo."
+category = "graphics"
+source = "flatpak"
+package = "org.blender.Blender"
+
+[[apps]]
+id = "darktable"
+name = "darktable"
+summary = "Flujo de trabajo fotográfico: revelado RAW, catálogo y retoque."
+category = "graphics"
+source = "flatpak"
+package = "org.darktable.Darktable"

@@ -1,0 +1,65 @@
+# Aplicaciones de red e internet (Flatpak desde Flathub).
+
+[[apps]]
+id = "firefox"
+name = "Firefox"
+summary = "Navegador web de Mozilla, rápido y con bloqueo de rastreadores."
+category = "internet"
+source = "flatpak"
+package = "org.mozilla.firefox"
+
+[[apps]]
+id = "chromium"
+name = "Chromium"
+summary = "Navegador open source basado en Chrome, sin servicios de Google."
+category = "internet"
+source = "flatpak"
+package = "org.chromium.Chromium"
+
+[[apps]]
+id = "thunderbird"
+name = "Thunderbird"
+summary = "Cliente de correo, calendario y chats de Mozilla."
+category = "internet"
+source = "flatpak"
+package = "org.mozilla.Thunderbird"
+
+[[apps]]
+id = "transmission"
+name = "Transmission"
+summary = "Cliente BitTorrent ligero y sencillo."
+category = "internet"
+source = "flatpak"
+package = "com.transmissionbt.Transmission"
+
+[[apps]]
+id = "qbittorrent"
+name = "qBittorrent"
+summary = "Cliente BitTorrent con búsqueda integrada y muchas opciones."
+category = "internet"
+source = "flatpak"
+package = "org.qbittorrent.qBittorrent"
+
+[[apps]]
+id = "discord"
+name = "Discord"
+summary = "Chat de voz y texto para comunidades y gaming."
+category = "internet"
+source = "flatpak"
+package = "com.discordapp.Discord"
+
+[[apps]]
+id = "telegram"
+name = "Telegram Desktop"
+summary = "Mensajería instantánea con nube, canales y grupos."
+category = "internet"
+source = "flatpak"
+package = "org.telegram.desktop"
+
+[[apps]]
+id = "localsend"
+name = "LocalSend"
+summary = "Comparte archivos y enlaces con dispositivos de tu red local, sin cuentas."
+category = "internet"
+source = "flatpak"
+package = "org.localsend.localsend_app"

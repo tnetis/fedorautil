@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fedorautil
+Comment=Utilidad tipo WinUtil para Fedora con KDE Plasma y Xfce
+Comment[es]=Utilidad tipo WinUtil para Fedora con KDE Plasma y Xfce
+Exec=fedorautil web
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Settings;PackageManager;
+Keywords=fedora;kde;xfce;tweaks;apps;utilidades;
+StartupNotify=true

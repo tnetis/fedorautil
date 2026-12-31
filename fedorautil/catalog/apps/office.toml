@@ -1,0 +1,33 @@
+# Ofimática y notas.
+
+[[apps]]
+id = "libreoffice"
+name = "LibreOffice"
+summary = "Suite ofimática completa: documentos, hojas de cálculo y presentaciones."
+category = "office"
+source = "flatpak"
+package = "org.libreoffice.LibreOffice"
+
+[[apps]]
+id = "obsidian"
+name = "Obsidian"
+summary = "Notas en Markdown con bóvedas locales y enlaces entre notas."
+category = "office"
+source = "flatpak"
+package = "md.obsidian.Obsidian"
+
+[[apps]]
+id = "onlyoffice"
+name = "ONLYOFFICE Desktop Editors"
+summary = "Suite de oficina con buena compatibilidad con documentos de Microsoft Office."
+category = "office"
+source = "flatpak"
+package = "org.onlyoffice.desktopeditors"
+
+[[apps]]
+id = "joplin"
+name = "Joplin"
+summary = "Notas y listas de tareas sincronizables y con cifrado de extremo a extremo."
+category = "office"
+source = "flatpak"
+package = "net.cozic.joplin_desktop"

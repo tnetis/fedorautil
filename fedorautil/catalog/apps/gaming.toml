@@ -1,0 +1,58 @@
+# Gaming: tiendas, lanzadores y utilidades.
+
+[[apps]]
+id = "steam"
+name = "Steam"
+summary = "Tienda y biblioteca de juegos de Valve. Requiere RPM Fusion Nonfree."
+category = "gaming"
+source = "dnf"
+package = "steam"
+requires = ["feature.rpmfusion-nonfree"]
+
+[[apps]]
+id = "lutris"
+name = "Lutris"
+summary = "Lanzador de juegos que integra Wine, Proton, emuladores y tiendas."
+category = "gaming"
+source = "flatpak"
+package = "net.lutris.Lutris"
+
+[[apps]]
+id = "bottles"
+name = "Bottles"
+summary = "Gestiona prefijos de Wine/Proton para ejecutar apps y juegos de Windows."
+category = "gaming"
+source = "flatpak"
+package = "com.usebottles.bottles"
+
+[[apps]]
+id = "heroic"
+name = "Heroic Games Launcher"
+summary = "Lanzador open source para juegos de Epic, GOG y Amazon Prime."
+category = "gaming"
+source = "flatpak"
+package = "com.heroicgameslauncher.hgl"
+
+[[apps]]
+id = "protonup-qt"
+name = "ProtonUp-Qt"
+summary = "Instala y gestiona versiones de Proton-GE y Wine-GE."
+category = "gaming"
+source = "flatpak"
+package = "net.davidotek.pupgui2"
+
+[[apps]]
+id = "mangohud"
+name = "MangoHud"
+summary = "Monitor superpuesto de FPS, temperaturas y uso de GPU/CPU."
+category = "gaming"
+source = "dnf"
+package = "mangohud"
+
+[[apps]]
+id = "gamemode"
+name = "GameMode"
+summary = "Ajusta la CPU y el planificador automáticamente mientras juegas."
+category = "gaming"
+source = "dnf"
+package = "gamemode"

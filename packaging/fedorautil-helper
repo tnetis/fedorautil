@@ -1,0 +1,6 @@
+#!/bin/sh
+# Helper root de Fedorautil.
+# Lo invoca el backend (TUI/CLI/web) a través de pkexec o sudo y solo acepta
+# IDs del catálogo instalado en /usr. No lo ejecutes directamente.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec /usr/bin/python3 -m fedorautil.helper "$@"

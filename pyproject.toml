@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fedorautil"
+version = "0.1.0"
+description = "Utilidad tipo WinUtil para Fedora con KDE Plasma y Xfce: TUI, web local y CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Fedorautil contributors" }]
+keywords = ["fedora", "kde", "xfce", "tweaks", "winutil"]
+classifiers = [
+    "Environment :: Console",
+    "Environment :: X11 Applications :: KDE",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Systems Administration",
+]
+dependencies = []
+
+[project.optional-dependencies]
+# Solo la TUI necesita una dependencia externa. En Fedora es el RPM python3-textual.
+tui = ["textual>=4.0"]
+
+[project.scripts]
+fedorautil = "fedorautil.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["fedorautil*"]
+
+[tool.setuptools.package-data]
+fedorautil = [
+    "catalog/apps/*.toml",
+    "catalog/presets/*.toml",
+    "web/static/*",
+]

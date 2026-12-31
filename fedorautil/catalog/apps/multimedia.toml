@@ -1,0 +1,58 @@
+# Reproductores, edición de audio/vídeo y streaming.
+
+[[apps]]
+id = "vlc"
+name = "VLC"
+summary = "Reproductor multimedia todoterreno: casi cualquier formato y DVD/red local."
+category = "multimedia"
+source = "flatpak"
+package = "org.videolan.VLC"
+
+[[apps]]
+id = "mpv"
+name = "mpv"
+summary = "Reproductor minimalista y muy eficiente, con aceleración por hardware."
+category = "multimedia"
+source = "flatpak"
+package = "io.mpv.Mpv"
+
+[[apps]]
+id = "spotify"
+name = "Spotify"
+summary = "Cliente oficial de Spotify para escritorio."
+category = "multimedia"
+source = "flatpak"
+package = "com.spotify.Client"
+
+[[apps]]
+id = "obs-studio"
+name = "OBS Studio"
+summary = "Grabación de pantalla y streaming profesional."
+category = "multimedia"
+source = "flatpak"
+package = "com.obsproject.Studio"
+risk = "medium"
+
+[[apps]]
+id = "kdenlive"
+name = "Kdenlive"
+summary = "Editor de vídeo no lineal de KDE, con línea de tiempo multipista."
+category = "multimedia"
+source = "flatpak"
+package = "org.kde.kdenlive"
+
+[[apps]]
+id = "handbrake"
+name = "HandBrake"
+summary = "Conversor de vídeo con perfiles listos para dispositivos."
+category = "multimedia"
+source = "flatpak"
+package = "fr.handbrake.ghb"
+
+[[apps]]
+id = "audacity"
+name = "Audacity"
+summary = "Editor de audio multipista para grabación y limpieza."
+category = "multimedia"
+source = "flatpak"
+package = "org.audacityteam.Audacity"

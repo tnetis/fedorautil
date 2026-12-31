@@ -1,0 +1,10 @@
+id = "recomendado"
+name = "Recomendado"
+summary = "Lo esencial para un Fedora KDE o Xfce recién instalado: Flathub, códecs completos, Firefox, VLC y ajustes seguros de rendimiento."
+apps = ["firefox", "vlc"]
+features = ["feature.flathub", "feature.codecs"]
+tweaks = ["dnf.parallel", "systemd.wait-online", "journald.limit"]
+
+[tweaks_by_desktop]
+kde = ["kde.baloo", "kde.splash"]
+xfce = ["xfce.dark-theme"]

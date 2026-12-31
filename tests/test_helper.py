@@ -1,0 +1,189 @@
+import contextlib
+import io
+import json
+import os
+import pwd
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from fedorautil import helper
+from fedorautil.core.catalog import load_catalog
+from fedorautil.core.state import Backup
+from fedorautil.core.tweak import get_tweaks
+from fedorautil.tweaks import common
+from tests.fakes import FakeContext, make_distro
+
+
+EXISTING_USER = pwd.getpwuid(os.getuid()).pw_name
+
+
+def payload(steps, *, user=EXISTING_USER, job_id="job-1", version=1):
+    return {"version": version, "job_id": job_id, "user": user, "steps": steps}
+
+
+class ValidatePayloadTests(unittest.TestCase):
+    def test_valid(self):
+        job_id, user, steps = helper.validate_payload(payload([{"op": "app.install", "id": "firefox"}]))
+        self.assertEqual((job_id, user), ("job-1", EXISTING_USER))
+        self.assertEqual(steps, [{"op": "app.install", "id": "firefox"}])
+
+    def test_rejects_bad_shapes(self):
+        bad = [
+            None,
+            [],
+            payload([{"op": "app.install", "id": "firefox"}], version=2),
+            payload([{"op": "shell.exec", "id": "rm"}]),
+            payload([{"op": "app.install", "id": "../../etc"}]),
+            payload([{"op": "app.install", "id": "Firefox"}]),
+            payload([]),
+            payload([{"op": "app.install", "id": "firefox"}], job_id="../x"),
+            payload([{"op": "app.install", "id": "firefox"}], user="no-existe-jamas"),
+            payload([{"op": "app.install", "id": "firefox"}] * (helper.MAX_STEPS + 1)),
+        ]
+        for item in bad:
+            with self.assertRaises(ValueError):
+                helper.validate_payload(item)
+
+
+class ProcessTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="fau-helper-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.distro = make_distro()
+        self.tweaks = get_tweaks()
+        self.catalog = load_catalog(known_tweak_ids=set(self.tweaks))
+        self.ctx = FakeContext(self.distro, root=True, user="alice", home=self.tmp / "home")
+        self.events = []
+
+    def run_process(self, steps, **kwargs):
+        rc = helper.process(
+            payload(steps, **kwargs),
+            ctx=self.ctx,
+            distro=self.distro,
+            tweaks=self.tweaks,
+            catalog=self.catalog,
+            emit=self.events.append,
+        )
+        return rc
+
+    def types(self):
+        return [e["type"] for e in self.events]
+
+    def test_app_install_and_remove(self):
+        rc = self.run_process([{"op": "app.install", "id": "firefox"}, {"op": "app.remove", "id": "firefox"}])
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.types(), ["step_started", "step_finished", "step_started", "step_finished", "done"])
+        self.assertTrue(self.events[-1]["ok"])
+        self.assertEqual(
+            self.ctx.calls[0],
+            ["flatpak", "install", "-y", "--system", "--noninteractive", "flathub", "org.mozilla.firefox"],
+        )
+        self.assertEqual(
+            self.ctx.calls[1],
+            ["flatpak", "uninstall", "-y", "--system", "--noninteractive", "org.mozilla.firefox"],
+        )
+
+    def test_root_tweak_apply_uses_backup(self):
+        conf = self.tmp / "dnf.conf"
+        conf.write_text("[main]\ngpgcheck=True\n", encoding="utf-8")
+        backup = Backup(self.tmp / "data", "job-1")
+        self.ctx.backup = backup
+        with mock.patch.object(common, "DNF_CONF", str(conf)):
+            rc = self.run_process([{"op": "tweak.apply", "id": "dnf.parallel"}])
+        self.assertEqual(rc, 0)
+        self.assertIn("max_parallel_downloads=10", conf.read_text(encoding="utf-8"))
+        self.assertTrue((backup.files_dir / str(conf).lstrip("/")).exists())
+        self.assertIn(str(conf), backup.manifest_path.read_text(encoding="utf-8"))
+
+    def test_user_tweak_is_rejected_by_helper(self):
+        rc = self.run_process([{"op": "tweak.apply", "id": "kde.baloo"}])
+        self.assertEqual(rc, 1)
+        finished = [e for e in self.events if e["type"] == "step_finished"][0]
+        self.assertFalse(finished["ok"])
+        self.assertIn("tweak de usuario", finished["error"])
+        self.assertFalse(self.events[-1]["ok"])
+        self.assertEqual(self.ctx.calls, [])
+
+    def test_unknown_ids_fail_fast(self):
+        for steps, needle in (
+            ([{"op": "app.install", "id": "no-existe"}, {"op": "app.install", "id": "firefox"}], "desconocida"),
+            ([{"op": "tweak.apply", "id": "no.existe"}], "desconocido"),
+        ):
+            self.events.clear()
+            rc = self.run_process(steps)
+            self.assertEqual(rc, 1)
+            self.assertIn(needle, self.events[-1]["error"].lower())
+            self.assertEqual(len([e for e in self.events if e["type"] == "step_started"]), 1)
+
+    def test_non_revertible_tweak_revert_is_rejected(self):
+        rc = self.run_process([{"op": "tweak.revert", "id": "feature.codecs"}])
+        self.assertEqual(rc, 1)
+        self.assertIn("ffmpeg", self.events[-1]["error"])
+        self.assertEqual(self.ctx.calls, [])
+
+    def test_update_ops(self):
+        rc = self.run_process([{"op": "update.dnf", "id": "dnf"}, {"op": "update.flatpak", "id": "flatpak"}])
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.ctx.calls[0], ["dnf5", "upgrade", "--refresh", "-y"])
+        self.assertEqual(self.ctx.calls[1], ["flatpak", "update", "-y", "--noninteractive"])
+
+    def test_cleanup_op(self):
+        self.ctx.set_rpms("flatpak")
+        rc = self.run_process([{"op": "maintenance.cleanup", "id": "cleanup"}])
+        self.assertEqual(rc, 0)
+        dnf_calls = [call for call in self.ctx.calls if call[0] == "dnf5"]
+        self.assertEqual(dnf_calls, [["dnf5", "clean", "all"], ["dnf5", "autoremove", "-y"]])
+        self.assertIn(["flatpak", "uninstall", "--unused", "-y"], self.ctx.calls)
+        self.assertIn(["journalctl", "--vacuum-time=7d"], self.ctx.calls)
+
+    def test_cleanup_skips_flatpak_when_missing(self):
+        rc = self.run_process([{"op": "maintenance.cleanup", "id": "cleanup"}])
+        self.assertEqual(rc, 0)
+        self.assertFalse(any(call[0] == "flatpak" for call in self.ctx.calls))
+
+    def test_invalid_payload_stops_early(self):
+        rc = self.run_process([{"op": "rm -rf", "id": "x"}])
+        self.assertEqual(rc, 2)
+        self.assertEqual(self.types(), ["log", "done"])
+        self.assertFalse(self.events[-1]["ok"])
+
+    def test_filesystem_error_is_reported_as_failed_step(self):
+        blocker = self.tmp / "soy-un-archivo"
+        blocker.write_text("x", encoding="utf-8")
+        with mock.patch.object(common, "DNF_CONF", str(blocker / "dnf.conf")):
+            rc = self.run_process([{"op": "tweak.apply", "id": "dnf.parallel"}])
+        self.assertEqual(rc, 1)
+        self.assertFalse(self.events[-1]["ok"])
+        finished = [e for e in self.events if e["type"] == "step_finished"][0]
+        self.assertFalse(finished["ok"])
+        self.assertTrue(finished["error"])
+
+
+class MainGuardTests(unittest.TestCase):
+    def test_main_refuses_non_root(self):
+        out = io.StringIO()
+        with mock.patch.object(helper.os, "geteuid", return_value=1000), \
+             mock.patch.object(helper.sys, "stdin", io.StringIO("{}")), \
+             contextlib.redirect_stdout(out):
+            rc = helper.main([])
+        self.assertEqual(rc, 1)
+        msg = json.loads(out.getvalue().strip().splitlines()[-1])
+        self.assertEqual(msg["type"], "done")
+        self.assertFalse(msg["ok"])
+        self.assertIn("root", msg["error"])
+
+    def test_main_reports_invalid_json_after_root_check(self):
+        out = io.StringIO()
+        with mock.patch.object(helper.os, "geteuid", return_value=0), \
+             mock.patch.object(helper.sys, "stdin", io.StringIO("{no json")), \
+             contextlib.redirect_stdout(out):
+            rc = helper.main([])
+        self.assertEqual(rc, 2)
+        self.assertIn("inválida", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,10 @@
+id = "minimal"
+name = "Mínimo"
+summary = "Solo lo imprescindible: Flatpak con Flathub, Firefox y un par de ajustes conservadores."
+apps = ["firefox"]
+features = ["feature.flathub"]
+tweaks = ["dnf.parallel"]
+
+[tweaks_by_desktop]
+kde = ["kde.baloo"]
+xfce = ["xfce.dark-theme"]
