@@ -63,3 +63,38 @@ jobs:
           name: fedorautil-gui-linux-x86_64
           path: gui/target/release/fedorautil-gui
           if-no-files-found: error
+
+  gui-aarch64:
+    name: GUI Rust + iced (aarch64 musl estático)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gui
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust estable + target aarch64 musl
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Instalar enlazador cruzado
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Caché de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui -> target
+          key: aarch64-musl
+
+      - name: Compilar binario release estático (aarch64)
+        run: cargo build --release --locked --target aarch64-unknown-linux-musl
+
+      - name: Subir binario fedorautil-gui (aarch64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fedorautil-gui-linux-aarch64
+          path: gui/target/aarch64-unknown-linux-musl/release/fedorautil-gui
+          if-no-files-found: error
