@@ -11,3 +11,6 @@ htmlcov/
 *.rpm
 *.tar.gz
 .DS_Store
+# Rust / iced
+gui/target/
+target/

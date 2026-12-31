@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (núcleo, CLI, web y TUI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Textual (para los tests de la TUI)
+        run: python3 -m pip install "textual>=4.0"
+
+      - name: Pruebas Python
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: Sintaxis del frontend web
+        run: node --check fedorautil/web/static/app.js
+
+  gui:
+    name: GUI Rust + iced (compilación y tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust estable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Caché de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui -> target
+
+      - name: Pruebas Rust (api, app, tema oscuro)
+        run: cargo test --locked
+
+      - name: Compilar binario release
+        run: cargo build --release --locked
+
+      - name: Subir binario fedorautil-gui
+        uses: actions/upload-artifact@v4
+        with:
+          name: fedorautil-gui-linux-x86_64
+          path: gui/target/release/fedorautil-gui
+          if-no-files-found: error

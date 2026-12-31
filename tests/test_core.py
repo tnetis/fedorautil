@@ -137,6 +137,13 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("feature.rpmfusion-nonfree", cat.apps["steam"].requires)
         self.assertIn("feature.rpmfusion-free", tweaks["feature.codecs"].meta.requires)
         self.assertEqual(cat.apps["firefox"].source, "flatpak")
+        # El preset gaming solo aplica tweaks: no instala apps ni features.
+        gaming = cat.presets["gaming"]
+        self.assertEqual(gaming.apps, ())
+        self.assertEqual(gaming.features, ())
+        self.assertIn("kde.kwin-effects", gaming.tweak_ids_for("kde"))
+        self.assertIn("xfce.compositing", gaming.tweak_ids_for("xfce"))
+        self.assertFalse(any(aid in gaming.tweak_ids_for("kde") for aid in ("steam", "lutris")))
 
     def _catalog_dir(self, tmp: Path, apps_toml: str, presets_toml: str | None = None) -> Path:
         (tmp / "apps").mkdir(parents=True, exist_ok=True)

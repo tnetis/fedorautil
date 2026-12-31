@@ -211,36 +211,43 @@ class TuiTests(RunnerFixture, unittest.TestCase):
             self.assertTrue(await self.wait_until(pilot, lambda: len(app.screen_stack) == 1))
 
     async def test_preset_with_user_and_root_steps(self):
+        # El preset gaming ya no instala apps: solo tweaks (root + usuario).
         runner = self.make_runner(privilege="pkexec")
         runner._run_user_step = lambda step, ctx: self.user_step_calls.append(step.id)
         async with self.open_app(runner) as (app, pilot):
             app.on_settings_selected("preset:gaming")
             self.assertTrue(await self.wait_until(pilot, lambda: self.screen_ready(app, ConfirmScreen, "#confirm-body")))
             body = str(app.screen.query_one("#confirm-body", Static).render())
-            self.assertIn("Steam", body)
-            self.assertIn("Desactivar el indexador Baloo", body)
             self.assertIn("Preset «Gaming»", body)
+            self.assertIn("Desactivar el indexador Baloo", body)
+            self.assertIn("Desactivar desenfoque y transparencia (KWin)", body)
+            self.assertIn("Quitar la pantalla de bienvenida de Plasma", body)
+            self.assertNotIn("Steam", body)
+            self.assertNotIn("Instalar Firefox", body)
+            self.assertIn("5 paso(s) a ejecutar", body)
 
             self.assertTrue(await self.press_until(pilot, "y", lambda: self.screen_ready(app, ResultScreen, "#result-body")))
             record = app.screen.record
             self.assertEqual(record["status"], "ok", record.get("error"))
-            self.assertEqual(self.user_step_calls, ["kde.baloo"])
-            self.assertEqual(len(self.launches), 2)
-            # El lote root se corta en el paso de usuario (kde.baloo) y se reanuda después.
+            self.assertEqual(record["ids"], ["gaming"])
+            # Los pasos root van en un solo lote; los tweaks de KDE son de usuario.
+            self.assertEqual(len(self.launches), 1)
             self.assertEqual(
-                [s["id"] for s in self.launches[0]["payload"]["steps"]],
-                ["systemd.wait-online"],
+                self.launches[0]["payload"]["steps"],
+                [
+                    {"op": "tweak.apply", "id": "systemd.wait-online"},
+                    {"op": "tweak.apply", "id": "journald.limit"},
+                ],
             )
             self.assertEqual(
-                [s["id"] for s in self.launches[1]["payload"]["steps"]],
-                ["feature.rpmfusion-nonfree", "feature.flathub", "steam", "lutris", "bottles",
-                 "heroic", "protonup-qt", "mangohud", "gamemode"],
+                self.user_step_calls, ["kde.baloo", "kde.kwin-effects", "kde.splash"]
             )
             self.assertEqual(
                 [s["id"] for s in record["steps"]],
-                ["systemd.wait-online", "kde.baloo", "feature.rpmfusion-nonfree", "feature.flathub",
-                 "steam", "lutris", "bottles", "heroic", "protonup-qt", "mangohud", "gamemode"],
+                ["systemd.wait-online", "journald.limit", "kde.baloo", "kde.kwin-effects", "kde.splash"],
             )
+            self.assertTrue(all(s["op"] == "tweak.apply" for s in record["steps"]))
+            self.assertEqual(self.launches[0]["payload"]["steps"][0]["op"], "tweak.apply")
 
     async def test_xfce_user_tweak_runs_without_root(self):
         runner = self.make_runner(desktop="xfce", privilege="pkexec")

@@ -1,9 +1,10 @@
 id = "gaming"
 name = "Gaming"
-summary = "Steam (con RPM Fusion Nonfree), Lutris, Bottles, Heroic, ProtonUp-Qt, MangoHud y GameMode."
-apps = ["steam", "lutris", "bottles", "heroic", "protonup-qt", "mangohud", "gamemode"]
+summary = "Solo optimización, sin instalar nada: tweaks de rendimiento comunes y por escritorio (Baloo, efectos KWin, splash y compositor de Xfce). Los lanzadores se instalan aparte desde la pestaña Instalar."
+apps = []
 features = []
-tweaks = ["systemd.wait-online"]
+tweaks = ["systemd.wait-online", "journald.limit"]
 
 [tweaks_by_desktop]
-kde = ["kde.baloo"]
+kde = ["kde.baloo", "kde.kwin-effects", "kde.splash"]
+xfce = ["xfce.compositing"]

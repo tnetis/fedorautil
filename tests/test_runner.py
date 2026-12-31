@@ -216,6 +216,23 @@ class PlanningTests(RunnerTestBase):
         self.assertIn("xfce.dark-theme", ids)
         self.assertFalse(any(i.startswith("kde.") for i in ids))
 
+    def test_preset_gaming_solo_tweaks_en_kde(self):
+        plan = self.make_runner().build_plan("preset", ["gaming"])
+        self.assertEqual(
+            self.ids(plan),
+            ["systemd.wait-online", "journald.limit", "kde.baloo", "kde.kwin-effects", "kde.splash"],
+        )
+        self.assertTrue(all(step.op == OP_TWEAK_APPLY for step in plan.steps))
+        self.assertEqual(plan.ids, ["gaming"])
+        self.assertEqual(self.make_runner().catalog.presets["gaming"].apps, ())
+        self.assertEqual(self.make_runner().catalog.presets["gaming"].features, ())
+
+    def test_preset_gaming_solo_tweaks_en_xfce(self):
+        plan = self.make_runner(desktop="xfce").build_plan("preset", ["gaming"])
+        self.assertEqual(self.ids(plan), ["systemd.wait-online", "journald.limit", "xfce.compositing"])
+        self.assertTrue(all(step.op == OP_TWEAK_APPLY for step in plan.steps))
+        self.assertFalse(any(step.id.startswith("kde.") for step in plan.steps))
+
     def test_update_plan_skips_flatpak_if_not_installed(self):
         plan = self.make_runner().build_plan("update", [])
         self.assertEqual(self.ids(plan), ["dnf"])

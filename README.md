@@ -10,7 +10,7 @@ mismo motor:
 - **Web local**: `fedorautil web` sirve una interfaz en `127.0.0.1` y la abre en el navegador.
 - **CLI**: subcomandos con `--dry-run`, `--yes` y `--json` para scripting.
 
-> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (158 pruebas)
+> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (160 pruebas)
 > usando un sistema Fedora simulado. **Todavía no se ha ejecutado en un Fedora
 > real ni se ha construido el RPM**: esa es la siguiente validación pendiente
 > (ver *Roadmap* y *Pruebas*).
@@ -25,6 +25,11 @@ mismo motor:
 | Features | 6 | RPM Fusion Free/Nonfree, Flathub, códecs completos, virtualización, plugins de DNF (COPR) |
 | Presets | 4 | `recomendado`, `minimal`, `gaming`, `desarrollo` |
 | Mantenimiento | 3 | `update` (DNF / Flatpak), `cleanup` (caché, huérfanos, runtimes, diario) |
+
+El preset `gaming` **no instala nada**: solo aplica tweaks de optimización
+(comunes + los del escritorio detectado: Baloo, efectos KWin y splash en KDE;
+compositor en Xfce). Los lanzadores (Steam, Lutris, Bottles…) se instalan desde
+la pestaña Instalar o con `fedorautil install …`.
 
 Cada tweak implementa `detect()` (lee el estado real del sistema, no un flag
 propio), `apply()` y `revert()`. Las apps se declaran en TOML y las features
@@ -150,6 +155,30 @@ menú de aplicaciones ejecuta `fedorautil web`.
 > `dnf5`, `flatpak`) están simulados en los tests. Antes de usar en producción
 > hay que pasar la matriz de VMs Fedora KDE y Xfce descrita abajo.
 
+## GUI en Rust + iced (modo oscuro, en desarrollo)
+
+En `gui/` hay un cliente de escritorio en **Rust + iced 0.13** con un tema
+oscuro propio (`Fedorautil Dark`). Consume la misma API local que la web
+(`GET /api/state`, `POST /api/plan`, `POST /api/jobs` y SSE para el log en
+vivo); si no se le pasa `--url`, arranca y para el backend `fedorautil web`
+por su cuenta.
+
+Incluye las pestañas Instalar/Features/Tweaks/Ajustes, búsqueda, selección
+múltiple, panel de detalles, confirmación del plan, diálogo de ejecución con
+log en vivo, resultado, mantenimiento, presets y `--check` (prueba de humo sin
+ventana). La compilación y los tests se hacen en **GitHub Actions**
+(`.github/workflows/ci.yml`): el job `gui` ejecuta `cargo test --locked` y
+`cargo build --release --locked` y publica el binario como artefacto
+`fedorautil-gui-linux-x86_64`. Se renderiza con `wgpu` (fallback `tiny-skia`);
+probado con Xvfb y backend simulado, pendiente de validar en Fedora real y
+empaquetar. Detalles en [gui/README.md](gui/README.md).
+
+```bash
+# Compilación en CI (Actions → job gui → artifact fedorautil-gui-linux-x86_64)
+# Si quieres compilarlo tú:
+cargo run --release --manifest-path gui/Cargo.toml
+```
+
 ## Estructura
 
 ```text
@@ -170,7 +199,8 @@ fedorautil/
 ├── catalog/presets/*.toml     # presets
 ├── tui/app.py, tui/screens.py # TUI Textual
 ├── web/server.py, web/static/ # servidor local y frontend sin build
-├── tests/                     # 158 pruebas (unittest, stdlib + Textual opcional)
+├── gui/                       # GUI Rust + iced (modo oscuro), ver gui/README.md
+├── tests/                     # 160 pruebas (unittest, stdlib + Textual opcional)
 ├── docs/linutil.md            # revisión de Linutil y qué adoptar
 ├── packaging/                 # spec RPM, helper, .desktop
 └── pyproject.toml, Makefile
@@ -179,7 +209,7 @@ fedorautil/
 ## Pruebas
 
 ```bash
-python3 -m unittest discover -s tests -t .      # 146 sin Textual (12 omitidas), 158 con Textual
+python3 -m unittest discover -s tests -t .      # 148 sin Textual (12 omitidas), 160 con Textual
 make test-tui                                   # solo TUI (requiere textual)
 node --check fedorautil/web/static/app.js       # sintaxis del frontend
 ```

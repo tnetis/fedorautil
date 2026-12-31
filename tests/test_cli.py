@@ -230,8 +230,19 @@ class ActionCliTests(CliTestBase):
         self.assertIn("Recomendado", out)
         rc, out, _ = self.run_cli(["preset", "show", "gaming"])
         self.assertEqual(rc, 0)
-        self.assertIn("Steam", out)
-        self.assertIn("kde.baloo", out)
+        # Gaming solo aplica tweaks: no instala apps ni features.
+        self.assertIn("Apps:     —", out)
+        self.assertIn("Features: —", out)
+        self.assertIn("kde.kwin-effects", out)
+        self.assertIn("xfce.compositing", out)
+        self.assertNotIn("Steam", out)
+        rc, out, _ = self.run_cli(["preset", "apply", "gaming", "--dry-run", "--json"])
+        plan = json.loads(out)
+        self.assertEqual(
+            [s["id"] for s in plan["steps"]],
+            ["systemd.wait-online", "journald.limit", "kde.baloo", "kde.kwin-effects", "kde.splash"],
+        )
+        self.assertTrue(all(s["op"] == "tweak.apply" for s in plan["steps"]))
         rc, _, err = self.run_cli(["preset", "show", "no-existe"])
         self.assertEqual(rc, cli.EXIT_USAGE)
         rc, out, _ = self.run_cli(["preset", "apply", "minimal", "--dry-run"])

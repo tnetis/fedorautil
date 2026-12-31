@@ -1,0 +1,26 @@
+[package]
+name = "fedorautil-gui"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "GUI en Rust + iced (modo oscuro) para Fedorautil"
+repository = "https://github.com/tnetis/fedorautil"
+publish = false
+
+[[bin]]
+name = "fedorautil-gui"
+path = "src/main.rs"
+
+[dependencies]
+# wgpu es el renderer principal en Fedora (evita los artefactos de damage
+# tracking de tiny-skia); tiny-skia queda como fallback por CPU.
+iced = { version = "0.13.1", default-features = false, features = ["wgpu", "tiny-skia", "fira-sans", "tokio"] }
+ureq = { version = "3", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true
