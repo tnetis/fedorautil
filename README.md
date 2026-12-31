@@ -166,7 +166,9 @@ por su cuenta.
 Incluye las pestañas Instalar/Features/Tweaks/Ajustes, búsqueda, selección
 múltiple, panel de detalles, confirmación del plan, diálogo de ejecución con
 log en vivo, resultado, mantenimiento, presets y `--check` (prueba de humo sin
-ventana). La compilación y los tests se hacen en **GitHub Actions**
+ventana). Tiene un set propio de iconos SVG monocromos (rejilla 24×24, trazo
+1.8, metáforas simples y siempre con etiqueta de texto) inspirado en las
+Human Interface Guidelines de Apple sobre iconos. La compilación y los tests se hacen en **GitHub Actions**
 (`.github/workflows/ci.yml`): el job `gui` ejecuta `cargo test --locked` y
 `cargo build --release --locked` y publica el binario como artefacto
 `fedorautil-gui-linux-x86_64`. Se renderiza con `wgpu` (fallback `tiny-skia`);

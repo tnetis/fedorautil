@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 # wgpu es el renderer principal en Fedora (evita los artefactos de damage
 # tracking de tiny-skia); tiny-skia queda como fallback por CPU.
-iced = { version = "0.13.1", default-features = false, features = ["wgpu", "tiny-skia", "fira-sans", "tokio"] }
+iced = { version = "0.13.1", default-features = false, features = ["wgpu", "tiny-skia", "svg", "fira-sans", "tokio"] }
 ureq = { version = "3", default-features = false, features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

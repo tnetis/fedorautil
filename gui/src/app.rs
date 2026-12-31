@@ -9,6 +9,7 @@ use crate::api::{
     self, ApiError, AppItem, Backend, BackendInfo, JobEvent, JobRecord, JobStart, Plan, Preset,
     StateResponse, Step, TweakItem,
 };
+use crate::icons::{self, Icon};
 use crate::theme;
 use iced::alignment::{Horizontal, Vertical};
 use iced::font::{Font, Weight};
@@ -47,6 +48,16 @@ impl Tab {
             Tab::Features => Some(1),
             Tab::Tweaks => Some(2),
             Tab::Settings => None,
+        }
+    }
+
+    /// Metáfora sencilla y consistente para cada pestaña.
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::Apps => Icon::Download,
+            Tab::Features => Icon::Cube,
+            Tab::Tweaks => Icon::Sliders,
+            Tab::Settings => Icon::Gear,
         }
     }
 }
@@ -579,13 +590,18 @@ impl App {
     fn view_failed(&self) -> Element<'_, Message> {
         let panel = container(
             column![
-                text("No se pudo iniciar Fedorautil").size(20).color(theme::TEXT).font(bold_font()),
+                iced::widget::row![
+                    icon_tile(Icon::Warning, 22.0, 40.0, theme::DANGER, theme::DANGER_SOFT, 10.0),
+                    text("No se pudo iniciar Fedorautil").size(20).color(theme::TEXT).font(bold_font()),
+                ]
+                .spacing(12)
+                .align_y(Vertical::Center),
                 text(&self.failure).size(14).color(theme::MUTED).width(Length::Fill),
                 text("Comprueba que el motor esté instalado (`fedorautil --version`) o ejecuta la GUI desde la raíz del repositorio. También puedes pasar --url http://127.0.0.1:PUERTO/?token=… con un `fedorautil web --no-browser --no-shutdown` ya abierto.")
                     .size(13)
                     .color(theme::MUTED)
                     .width(Length::Fill),
-                button(text("Reintentar").size(14).color(theme::BG)).padding([9, 16]).style(theme::primary_button).on_press(Message::RetryConnect),
+                primary_btn_icon(Icon::Refresh, "Reintentar", Some(Message::RetryConnect)),
             ]
             .spacing(12),
         )
@@ -600,13 +616,18 @@ impl App {
         if let Some(state) = &self.state {
             if !state.distro.supported {
                 let banner = container(
-                    text(format!(
-                        "Sistema no soportado — {} Las acciones están deshabilitadas.",
-                        state.distro.reason
-                    ))
-                    .size(13)
-                    .color(theme::WARN)
-                    .width(Length::Fill),
+                    iced::widget::row![
+                        icons::icon(Icon::Warning, 16.0, theme::WARN),
+                        text(format!(
+                            "Sistema no soportado — {} Las acciones están deshabilitadas.",
+                            state.distro.reason
+                        ))
+                        .size(13)
+                        .color(theme::WARN)
+                        .width(Length::Fill),
+                    ]
+                    .spacing(8)
+                    .align_y(Vertical::Center),
                 )
                 .padding([8, 12])
                 .width(Length::Fill)
@@ -633,16 +654,9 @@ impl App {
         let version = self.state.as_ref().map(|s| format!("v{}", s.version)).unwrap_or_default();
         let reload_enabled = !self.reloading && !self.busy && self.backend.is_some();
         let reload_label = if self.reloading { "Recargando…" } else { "Recargar" };
-        let mark = container(text("F").size(20).color(theme::BG).font(bold_font()))
-            .center(Length::Fixed(38.0))
-            .style(|_| container::Style {
-                background: Some(theme::ACCENT.into()),
-                border: Border::default().rounded(10),
-                text_color: Some(theme::BG),
-                ..container::Style::default()
-            });
+        let reload_color = if reload_enabled { theme::TEXT } else { theme::MUTED };
         let header = iced::widget::row![
-            mark,
+            icons::app_mark(38.0),
             column![
                 text("Fedorautil").size(20).color(theme::TEXT).font(bold_font()),
                 text(subtitle).size(12).color(theme::MUTED),
@@ -650,7 +664,7 @@ impl App {
             .spacing(1),
             horizontal_space(),
             text(version).size(12).color(theme::MUTED),
-            button(text(reload_label).size(13).color(if reload_enabled { theme::TEXT } else { theme::MUTED }))
+            button(icons::icon_label(Icon::Refresh, reload_label, 15.0, reload_color, 13.0))
                 .padding([7, 12])
                 .style(theme::secondary_button)
                 .on_press_maybe(reload_enabled.then_some(Message::ReloadPressed)),
@@ -666,14 +680,17 @@ impl App {
         let mut tabs = iced::widget::row![].spacing(6).align_y(Vertical::Center).padding([8, 16]);
         for tab in Tab::ALL {
             let selected = self.tab == tab;
-            let label = text(tab.label())
-                .size(14)
-                .color(if selected { theme::ACCENT } else { theme::MUTED })
-                .font(bold_font());
+            let color = if selected { theme::ACCENT } else { theme::MUTED };
+            let content = iced::widget::row![
+                icons::icon(tab.icon(), 17.0, color),
+                text(tab.label()).size(14).color(color).font(bold_font()),
+            ]
+            .spacing(7)
+            .align_y(Vertical::Center);
             let press = if self.busy || selected { None } else { Some(Message::TabSelected(tab)) };
             tabs = tabs.push(
-                button(label)
-                    .padding([8, 14])
+                button(content)
+                    .padding([8, 13])
                     .style(theme::tab_button(selected))
                     .on_press_maybe(press),
             );
@@ -748,15 +765,25 @@ impl App {
             .on_input(move |value| Message::SearchChanged(idx, value))
             .padding(9)
             .size(14)
+            .width(Length::Fill)
             .style(theme::input);
         let count_label = text(format!("{shown} de {total}")).size(12).color(theme::MUTED);
-        let toolbar = iced::widget::row![search, count_label]
-            .spacing(10)
+        let toolbar = iced::widget::row![icons::icon(Icon::Search, 16.0, theme::MUTED), search, count_label]
+            .spacing(8)
             .align_y(Vertical::Center)
             .width(Length::Fill);
 
         let list: Element<'_, Message> = if rows.is_empty() {
-            container(text("Sin resultados.").size(13).color(theme::MUTED)).padding(12).into()
+            container(
+                iced::widget::row![
+                    icons::icon(Icon::Search, 16.0, theme::MUTED),
+                    text("Sin resultados.").size(13).color(theme::MUTED),
+                ]
+                .spacing(8)
+                .align_y(Vertical::Center),
+            )
+            .padding(12)
+            .into()
         } else {
             scrollable(column(rows).spacing(6).width(Length::Fill)).height(Length::Fill).into()
         };
@@ -772,9 +799,7 @@ impl App {
         .height(Length::Fill)
         .style(theme::panel);
 
-        let details_element: Element<'_, Message> = details.unwrap_or_else(|| {
-            text("Selecciona un elemento para ver sus detalles.").size(14).color(theme::MUTED).into()
-        });
+        let details_element: Element<'_, Message> = details.unwrap_or_else(empty_details);
         let right = container(scrollable(container(details_element).padding(4).width(Length::Fill)).height(Length::Fill))
             .padding(14)
             .width(Length::FillPortion(2))
@@ -800,19 +825,40 @@ impl App {
 
         // Sistema
         let mut info = column![].spacing(6).width(Length::Fill);
-        for (label, value, color) in [
-            ("Versión", format!("Fedorautil {}", state.version), theme::TEXT),
-            ("Sistema", distro.os_name.clone(), theme::TEXT),
-            ("Edición", if distro.variant_id.is_empty() { "—".into() } else { distro.variant_id.clone() }, theme::TEXT),
-            ("Escritorio", distro.desktop_label.clone(), theme::TEXT),
-            ("DNF", distro.dnf.clone().unwrap_or_else(|| "no encontrado".into()), theme::TEXT),
-            ("Flatpak", if distro.has_flatpak { "instalado".into() } else { "no instalado".into() }, theme::TEXT),
-            ("Atómica", if distro.is_atomic { "sí".into() } else { "no".into() }, theme::TEXT),
-            ("Soporte", if supported { "sí".into() } else { format!("no — {}", distro.reason) }, if supported { theme::OK } else { theme::WARN }),
-        ] {
-            info = info.push(field_row(label, value, color));
+        let info_rows: [(Icon, &str, String, Color); 8] = [
+            (Icon::Info, "Versión", format!("Fedorautil {}", state.version), theme::TEXT),
+            (Icon::Display, "Sistema", distro.os_name.clone(), theme::TEXT),
+            (
+                Icon::Cube,
+                "Edición",
+                if distro.variant_id.is_empty() { "—".into() } else { distro.variant_id.clone() },
+                theme::TEXT,
+            ),
+            (Icon::Sidebar, "Escritorio", distro.desktop_label.clone(), theme::TEXT),
+            (
+                Icon::Cube,
+                "DNF",
+                distro.dnf.clone().unwrap_or_else(|| "no encontrado".into()),
+                theme::TEXT,
+            ),
+            (
+                Icon::Layers,
+                "Flatpak",
+                if distro.has_flatpak { "instalado".into() } else { "no instalado".into() },
+                theme::TEXT,
+            ),
+            (Icon::Lock, "Atómica", if distro.is_atomic { "sí".into() } else { "no".into() }, theme::TEXT),
+            (
+                Icon::CheckCircle,
+                "Soporte",
+                if supported { "sí".into() } else { format!("no — {}", distro.reason) },
+                if supported { theme::OK } else { theme::WARN },
+            ),
+        ];
+        for (glyph, label, value, color) in info_rows {
+            info = info.push(field_row(glyph, label, value, color));
         }
-        let system_card = card("Sistema", info.into());
+        let system_card = card(Icon::Display, "Sistema", info.into());
 
         // Presets
         let mut presets_col = column![].spacing(8).width(Length::Fill);
@@ -822,36 +868,54 @@ impl App {
         for preset in &state.presets {
             presets_col = presets_col.push(preset_box(preset, enabled));
         }
-        let presets_card = card("Presets", presets_col.into());
+        let presets_card = card(Icon::Layers, "Presets", presets_col.into());
 
         // Mantenimiento
         let mut maint = column![].spacing(8).width(Length::Fill);
-        let actions: [(&str, &str, Option<Message>); 4] = [
-            ("Actualizar paquetes del sistema (DNF)", "update:dnf", enabled.then(|| Message::Maintenance("update:dnf".into()))),
-            ("Actualizar aplicaciones Flatpak", "update:flatpak", enabled.then(|| Message::Maintenance("update:flatpak".into()))),
-            ("Actualizar todo (DNF + Flatpak)", "update:all", enabled.then(|| Message::Maintenance("update:all".into()))),
-            ("Limpiar el sistema", "cleanup", enabled.then(|| Message::Maintenance("cleanup".into()))),
+        let actions: [(Icon, &str, Option<Message>); 4] = [
+            (
+                Icon::Cube,
+                "Actualizar paquetes del sistema (DNF)",
+                enabled.then(|| Message::Maintenance("update:dnf".into())),
+            ),
+            (
+                Icon::Layers,
+                "Actualizar aplicaciones Flatpak",
+                enabled.then(|| Message::Maintenance("update:flatpak".into())),
+            ),
+            (
+                Icon::Refresh,
+                "Actualizar todo (DNF + Flatpak)",
+                enabled.then(|| Message::Maintenance("update:all".into())),
+            ),
+            (
+                Icon::Trash,
+                "Limpiar el sistema",
+                enabled.then(|| Message::Maintenance("cleanup".into())),
+            ),
         ];
-        for (label, _code, msg) in actions {
-            maint = maint.push(action_button(label, msg));
+        for (glyph, label, msg) in actions {
+            maint = maint.push(action_button_icon(glyph, label, msg));
         }
         if let Some(cleanup) = &state.cleanup {
             if !cleanup.summary.is_empty() {
                 maint = maint.push(
-                    text(format!("Limpieza: {}", cleanup.summary))
-                        .size(12)
-                        .color(theme::MUTED)
-                        .width(Length::Fill),
+                    iced::widget::row![
+                        icons::icon(Icon::Info, 14.0, theme::MUTED),
+                        text(cleanup.summary.clone()).size(12).color(theme::MUTED).width(Length::Fill),
+                    ]
+                    .spacing(8),
                 );
             }
         }
         if state.can_undo {
-            maint = maint.push(action_button(
+            maint = maint.push(action_button_icon(
+                Icon::Undo,
                 "Deshacer el último cambio",
                 enabled.then_some(Message::UndoPressed),
             ));
         }
-        let maintenance_card = card("Mantenimiento", maint.into());
+        let maintenance_card = card(Icon::Sliders, "Mantenimiento", maint.into());
 
         // Historial
         let mut history = column![].spacing(8).width(Length::Fill);
@@ -860,10 +924,11 @@ impl App {
         }
         for rec in state.history.iter().take(8) {
             let ok = rec.status == "ok";
-            let mark = text(if ok { "✓" } else { "✗" })
-                .size(14)
-                .color(if ok { theme::OK } else { theme::DANGER })
-                .font(bold_font());
+            let mark = icons::icon(
+                if ok { Icon::CheckCircle } else { Icon::XCircle },
+                16.0,
+                if ok { theme::OK } else { theme::DANGER },
+            );
             let ids = if rec.ids.is_empty() { "—".to_string() } else { rec.ids.join(", ") };
             let mut entry = column![
                 iced::widget::row![
@@ -875,7 +940,10 @@ impl App {
                 ]
                 .spacing(8)
                 .align_y(Vertical::Center),
-                text(format!("{} · {}", rec.ts, rec.job_id)).size(11).color(theme::MUTED).font(Font::MONOSPACE),
+                text(format!("{} · {}", rec.ts, rec.job_id))
+                    .size(11)
+                    .color(theme::MUTED)
+                    .font(Font::MONOSPACE),
             ]
             .spacing(2)
             .width(Length::Fill);
@@ -884,7 +952,7 @@ impl App {
             }
             history = history.push(entry);
         }
-        let history_card = card("Historial reciente", history.into());
+        let history_card = card(Icon::List, "Historial reciente", history.into());
 
         let content = column![system_card, presets_card, maintenance_card, history_card]
             .spacing(12)
@@ -913,13 +981,16 @@ impl App {
             "Presets, mantenimiento e historial".to_string()
         };
         if !supported && self.state.is_some() {
-            status = format!("Sistema no soportado: {}", self.state.as_ref().map(|s| s.distro.reason.clone()).unwrap_or_default());
+            status = format!(
+                "Sistema no soportado: {}",
+                self.state.as_ref().map(|s| s.distro.reason.clone()).unwrap_or_default()
+            );
         }
 
         let mut right: Vec<Element<'_, Message>> = Vec::new();
         if self.state.as_ref().map(|s| s.can_undo).unwrap_or(false) {
             let msg = if self.busy || !supported { None } else { Some(Message::UndoPressed) };
-            right.push(action_button("Deshacer último cambio", msg));
+            right.push(action_button_icon(Icon::Undo, "Deshacer último cambio", msg));
         }
         if let Some(idx) = self.tab.browser_index() {
             let count = self.selected[idx].len();
@@ -928,12 +999,18 @@ impl App {
                 0 => format!("Instalar seleccionados ({count})"),
                 _ => format!("Aplicar seleccionados ({count})"),
             };
+            let glyph = if idx == 0 { Icon::Download } else { Icon::Check };
+            let color = if enabled { theme::BG } else { theme::MUTED };
             right.push(
-                button(text(label).size(14).color(if enabled { theme::BG } else { theme::MUTED }))
-                    .padding([8, 14])
-                    .style(theme::primary_button)
-                    .on_press_maybe(enabled.then_some(Message::ApplyPressed))
-                    .into(),
+                button(
+                    iced::widget::row![icons::icon(glyph, 15.0, color), text(label).size(14).color(color)]
+                        .spacing(7)
+                        .align_y(Vertical::Center),
+                )
+                .padding([8, 14])
+                .style(theme::primary_button)
+                .on_press_maybe(enabled.then_some(Message::ApplyPressed))
+                .into(),
             );
         }
 
@@ -945,7 +1022,9 @@ impl App {
         }
         column![
             divider(),
-            container(bar.padding([10, 16]).width(Length::Fill)).width(Length::Fill).style(theme::bar)
+            container(bar.padding([10, 16]).width(Length::Fill))
+                .width(Length::Fill)
+                .style(theme::bar),
         ]
         .width(Length::Fill)
         .into()
@@ -967,21 +1046,32 @@ impl App {
                     if skipped > 0 { format!(", {skipped} omitido(s)") } else { String::new() }
                 );
                 let mut body = column![].spacing(8).width(Length::Fill);
-                for (i, step) in plan.steps.iter().enumerate() {
-                    body = body.push(step_box(self.state.as_ref(), i + 1, step));
+                for step in &plan.steps {
+                    body = body.push(step_box(self.state.as_ref(), step));
                 }
                 if !plan.notes.is_empty() {
                     let mut notes = column![].spacing(4).width(Length::Fill);
                     for note in &plan.notes {
-                        notes = notes.push(text(format!("· {note}")).size(12).color(theme::MUTED).width(Length::Fill));
+                        notes = notes.push(
+                            iced::widget::row![
+                                icons::icon(Icon::Info, 14.0, theme::MUTED),
+                                text(note.clone()).size(12).color(theme::MUTED).width(Length::Fill),
+                            ]
+                            .spacing(6),
+                        );
                     }
                     body = body.push(notes);
                 }
                 if !plan.warnings.is_empty() {
-                    let mut warnings = column![].spacing(4).width(Length::Fill);
+                    let mut warnings = column![].spacing(6).width(Length::Fill);
                     for warning in &plan.warnings {
                         warnings = warnings.push(
-                            text(format!("⚠ {warning}")).size(13).color(theme::WARN).width(Length::Fill),
+                            iced::widget::row![
+                                icons::icon(Icon::Warning, 15.0, theme::WARN),
+                                text(warning.clone()).size(13).color(theme::WARN).width(Length::Fill),
+                            ]
+                            .spacing(8)
+                            .align_y(Vertical::Top),
                         );
                     }
                     body = body.push(
@@ -992,21 +1082,34 @@ impl App {
                     );
                 }
                 if pending > 0 {
-                    let mut notices: Vec<String> = Vec::new();
-                    notices.push(if plan.needs_root {
-                        "Se pedirá autenticación de administrador (polkit o terminal) una sola vez para los pasos root.".into()
+                    let mut notices: Vec<(Icon, &'static str)> = Vec::new();
+                    if plan.needs_root {
+                        notices.push((
+                            Icon::Lock,
+                            "Se pedirá autenticación de administrador (polkit o terminal) una sola vez para los pasos root.",
+                        ));
                     } else {
-                        "Todos los pasos se ejecutan con tu usuario; no hace falta contraseña.".into()
-                    });
+                        notices.push((
+                            Icon::Info,
+                            "Todos los pasos se ejecutan con tu usuario; no hace falta contraseña.",
+                        ));
+                    }
                     if plan.relogin {
-                        notices.push("Al terminar tendrás que cerrar sesión y volver a entrar.".into());
+                        notices.push((Icon::Logout, "Al terminar tendrás que cerrar sesión y volver a entrar."));
                     }
                     if plan.reboot {
-                        notices.push("Al terminar tendrás que reiniciar el sistema.".into());
+                        notices.push((Icon::Power, "Al terminar tendrás que reiniciar el sistema."));
                     }
-                    let mut col = column![].spacing(4).width(Length::Fill);
-                    for notice in notices {
-                        col = col.push(text(notice).size(12).color(theme::ACCENT_STRONG).width(Length::Fill));
+                    let mut col = column![].spacing(6).width(Length::Fill);
+                    for (glyph, notice) in notices {
+                        col = col.push(
+                            iced::widget::row![
+                                icons::icon(glyph, 15.0, theme::ACCENT_STRONG),
+                                text(notice).size(12).color(theme::ACCENT_STRONG).width(Length::Fill),
+                            ]
+                            .spacing(8)
+                            .align_y(Vertical::Top),
+                        );
                     }
                     body = body.push(
                         container(col)
@@ -1016,10 +1119,18 @@ impl App {
                     );
                 }
                 let buttons = vec![
-                    secondary_btn("Cancelar", Some(Message::ConfirmCancel)),
-                    primary_btn("Aplicar", Some(Message::ConfirmAccept)),
+                    secondary_btn_icon(Icon::Close, "Cancelar", Some(Message::ConfirmCancel)),
+                    primary_btn_icon(Icon::Check, "Aplicar", Some(Message::ConfirmAccept)),
                 ];
-                full_dialog("Confirmar plan".into(), Some(subtitle), scrollable(body).height(Length::Fill).into(), buttons)
+                full_dialog(
+                    Icon::List,
+                    theme::ACCENT,
+                    theme::ACCENT_SOFT,
+                    "Confirmar plan".into(),
+                    Some(subtitle),
+                    scrollable(body).height(Length::Fill).into(),
+                    buttons,
+                )
             }
             Dialog::Job { plan, action, status, started: _, total, logs, .. } => {
                 let _ = (plan, total);
@@ -1027,10 +1138,15 @@ impl App {
                 let mut log_col = column![].spacing(2).width(Length::Fill);
                 if logs.is_empty() {
                     log_col = log_col.push(
-                        text("Esperando salida del trabajo…")
-                            .size(12)
-                            .color(theme::LOG_CMD)
-                            .font(Font::MONOSPACE),
+                        iced::widget::row![
+                            icons::icon(Icon::Play, 13.0, theme::LOG_CMD),
+                            text("Esperando salida del trabajo…")
+                                .size(12)
+                                .color(theme::LOG_CMD)
+                                .font(Font::MONOSPACE),
+                        ]
+                        .spacing(6)
+                        .align_y(Vertical::Center),
                     );
                 }
                 // Más reciente arriba: así siempre se ve el progreso sin autoscroll.
@@ -1055,12 +1171,21 @@ impl App {
                             .width(Length::Fill),
                     );
                 }
-                let log_area = container(scrollable(container(log_col).padding(12).width(Length::Fill)).height(Length::Fill))
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(theme::log_panel);
+                let log_area = container(
+                    scrollable(container(log_col).padding(12).width(Length::Fill)).height(Length::Fill),
+                )
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::log_panel);
                 full_dialog(
-                    if logs.is_empty() { action_label(action).to_string() } else { format!("Ejecutando · {}", action_label(action)) },
+                    Icon::Play,
+                    theme::ACCENT,
+                    theme::ACCENT_SOFT,
+                    if logs.is_empty() {
+                        action_label(action).to_string()
+                    } else {
+                        format!("Ejecutando · {}", action_label(action))
+                    },
                     Some(subtitle),
                     log_area.into(),
                     Vec::new(),
@@ -1172,18 +1297,59 @@ fn impact_text(state: &StateResponse, impact: &[String]) -> String {
         .join(", ")
 }
 
-fn risk_badge(risk: &str) -> Element<'static, Message> {
+fn risk_badge<'a>(risk: &str) -> Element<'a, Message> {
     if risk == "high" {
-        badge(format!("riesgo {}", risk_label(risk)), theme::DANGER_SOFT, theme::DANGER)
+        badge_icon(
+            Icon::Warning,
+            format!("riesgo {}", risk_label(risk)),
+            theme::DANGER_SOFT,
+            theme::DANGER,
+        )
     } else {
-        badge(format!("riesgo {}", risk_label(risk)), theme::WARN_SOFT, theme::WARN)
+        badge_icon(
+            Icon::Warning,
+            format!("riesgo {}", risk_label(risk)),
+            theme::WARN_SOFT,
+            theme::WARN,
+        )
     }
 }
 
+fn badge_with<'a>(glyph: Option<Icon>, label: impl Into<String>, bg: Color, fg: Color) -> Element<'a, Message> {
+    let mut content = iced::widget::row![].spacing(4).align_y(Vertical::Center);
+    if let Some(glyph) = glyph {
+        content = content.push(icons::icon(glyph, 11.0, fg));
+    }
+    content = content.push(text(label.into()).size(11).color(fg));
+    container(content).padding([2, 8]).style(theme::badge(bg, fg)).into()
+}
+
 fn badge<'a>(label: impl Into<String>, bg: Color, fg: Color) -> Element<'a, Message> {
-    container(text(label.into()).size(11).color(fg))
-        .padding([2, 8])
-        .style(theme::badge(bg, fg))
+    badge_with(None, label, bg, fg)
+}
+
+fn badge_icon<'a>(glyph: Icon, label: impl Into<String>, bg: Color, fg: Color) -> Element<'a, Message> {
+    badge_with(Some(glyph), label, bg, fg)
+}
+
+/// Icono dentro de un cuadrado redondeado del color de fondo indicado.
+/// Mantiene el mismo padding y radio en toda la app (cabeceras, pasos, etc.).
+fn icon_tile<'a>(
+    glyph: Icon,
+    glyph_size: f32,
+    tile: f32,
+    fg: Color,
+    bg: Color,
+    radius: f32,
+) -> Element<'a, Message> {
+    container(icons::icon(glyph, glyph_size, fg))
+        .center(Length::Fixed(tile))
+        .style(move |_theme| container::Style {
+            text_color: Some(fg),
+            background: Some(bg.into()),
+            border: Border::default().rounded(radius),
+            ..container::Style::default()
+        })
         .into()
 }
 
@@ -1198,25 +1364,44 @@ fn divider<'a>() -> Element<'a, Message> {
         .into()
 }
 
+fn empty_details<'a>() -> Element<'a, Message> {
+    container(
+        column![
+            icons::icon(Icon::Sidebar, 30.0, theme::MUTED),
+            text("Selecciona un elemento para ver sus detalles.").size(14).color(theme::MUTED),
+        ]
+        .spacing(10)
+        .align_x(Horizontal::Center)
+        .width(Length::Fill),
+    )
+    .padding([36, 8])
+    .width(Length::Fill)
+    .into()
+}
+
 fn centered_message<'a>(title: &'a str, body: &'a str) -> Element<'a, Message> {
     container(
         column![
+            icons::app_mark(46.0),
             text(title).size(20).color(theme::TEXT).font(bold_font()),
-            text(body).size(14).color(theme::MUTED).width(Length::Fixed(520.0)),
+            container(text(body).size(14).color(theme::MUTED))
+                .width(Length::Fixed(520.0))
+                .align_x(Horizontal::Center),
         ]
-        .spacing(8)
+        .spacing(10)
         .align_x(Horizontal::Center),
     )
     .center(Length::Fill)
     .into()
 }
 
-fn field_row<'a>(label: &'a str, value: String, color: Color) -> Element<'a, Message> {
+fn field_row<'a>(glyph: Icon, label: &'a str, value: String, color: Color) -> Element<'a, Message> {
     iced::widget::row![
-        text(label).size(13).color(theme::MUTED).width(Length::Fixed(112.0)),
+        icons::icon(glyph, 15.0, theme::MUTED),
+        text(label).size(13).color(theme::MUTED).width(Length::Fixed(100.0)),
         text(value).size(13).color(color).width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(8)
     .into()
 }
 
@@ -1229,18 +1414,25 @@ fn app_row<'a>(state: &'a StateResponse, app: &'a AppItem, selected: bool, highl
     .spacing(6)
     .align_y(Vertical::Center);
     if app.installed {
-        title_row = title_row.push(badge("✓ instalado", theme::OK_SOFT, theme::OK));
+        title_row = title_row.push(badge_icon(Icon::Check, "instalado", theme::OK_SOFT, theme::OK));
     }
     if !available {
-        title_row = title_row.push(badge("no disponible aquí", theme::WARN_SOFT, theme::WARN));
+        title_row = title_row.push(badge_icon(Icon::Display, "no disponible aquí", theme::WARN_SOFT, theme::WARN));
     }
     if !app.risk.is_empty() && app.risk != "low" {
         title_row = title_row.push(risk_badge(&app.risk));
     }
-    let mark = text(if selected { "[x]" } else { "[ ]" })
-        .size(14)
-        .color(if selected { theme::ACCENT } else { theme::MUTED })
-        .font(Font::MONOSPACE);
+    let mark = icons::icon(
+        if selected { Icon::CheckCircle } else { Icon::Circle },
+        18.0,
+        if selected {
+            theme::ACCENT
+        } else if available {
+            theme::MUTED
+        } else {
+            theme::BORDER_STRONG
+        },
+    );
     let subtitle = format!("{} · {}", category_label(state, &app.category), app.source);
     let content = iced::widget::row![
         mark,
@@ -1272,22 +1464,29 @@ fn tweak_row<'a>(
     .spacing(6)
     .align_y(Vertical::Center);
     if tweak.applied {
-        title_row = title_row.push(badge("✓ aplicado", theme::OK_SOFT, theme::OK));
+        title_row = title_row.push(badge_icon(Icon::Check, "aplicado", theme::OK_SOFT, theme::OK));
     }
     if tweak.root {
-        title_row = title_row.push(badge("root", theme::ACCENT_SOFT, theme::ACCENT));
+        title_row = title_row.push(badge_icon(Icon::Lock, "root", theme::ACCENT_SOFT, theme::ACCENT));
     }
     if !available && !tweak.desktops.is_empty() {
         let names = tweak.desktops.iter().map(|d| desktop_label(state, d)).collect::<Vec<_>>().join(" / ");
-        title_row = title_row.push(badge(format!("solo {names}"), theme::WARN_SOFT, theme::WARN));
+        title_row = title_row.push(badge_icon(Icon::Display, format!("solo {names}"), theme::WARN_SOFT, theme::WARN));
     }
     if !tweak.risk.is_empty() && tweak.risk != "low" {
         title_row = title_row.push(risk_badge(&tweak.risk));
     }
-    let mark = text(if selected { "[x]" } else { "[ ]" })
-        .size(14)
-        .color(if selected { theme::ACCENT } else { theme::MUTED })
-        .font(Font::MONOSPACE);
+    let mark = icons::icon(
+        if selected { Icon::CheckCircle } else { Icon::Circle },
+        18.0,
+        if selected {
+            theme::ACCENT
+        } else if available {
+            theme::MUTED
+        } else {
+            theme::BORDER_STRONG
+        },
+    );
     let kind = if idx == 1 { "feature" } else { "tweak" };
     let subtitle = format!("{} · {}", tweak.category, kind);
     let content = iced::widget::row![
@@ -1314,11 +1513,12 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Me
         ("No instalado".to_string(), theme::MUTED)
     };
     let mut fields = column![
-        field_row("Estado", status, status_color),
-        field_row("Categoría", category_label(state, &app.category), theme::TEXT),
-        field_row("Riesgo", risk_label(&app.risk).to_string(), theme::TEXT),
-        field_row("Toca", impact_text(state, &app.impact), theme::TEXT),
+        field_row(Icon::CheckCircle, "Estado", status, status_color),
+        field_row(Icon::Tag, "Categoría", category_label(state, &app.category), theme::TEXT),
+        field_row(Icon::Warning, "Riesgo", risk_label(&app.risk).to_string(), theme::TEXT),
+        field_row(Icon::Wrench, "Toca", impact_text(state, &app.impact), theme::TEXT),
         field_row(
+            Icon::Link,
             "Requiere",
             if app.requires.is_empty() { "—".to_string() } else { app.requires.join(", ") },
             theme::TEXT,
@@ -1327,7 +1527,7 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Me
     .spacing(6)
     .width(Length::Fill);
     if let Some(err) = &app.detect_error {
-        fields = fields.push(field_row("Aviso", err.clone(), theme::WARN));
+        fields = fields.push(field_row(Icon::Warning, "Aviso", err.clone(), theme::WARN));
     }
     column![
         text(&app.name).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
@@ -1354,39 +1554,52 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
         ("No aplicado".to_string(), theme::MUTED)
     };
     let mut fields = column![
-        field_row("Estado", status, status_color),
+        field_row(Icon::CheckCircle, "Estado", status, status_color),
         field_row(
+            Icon::Lock,
             "Nivel",
             if tweak.root { "root (pide autenticación)" } else { "usuario (sin contraseña)" }.to_string(),
             theme::TEXT,
         ),
-        field_row("Riesgo", risk_label(&tweak.risk).to_string(), theme::TEXT),
-        field_row("Toca", impact_text(state, &tweak.impact), theme::TEXT),
+        field_row(Icon::Warning, "Riesgo", risk_label(&tweak.risk).to_string(), theme::TEXT),
+        field_row(Icon::Wrench, "Toca", impact_text(state, &tweak.impact), theme::TEXT),
     ]
     .spacing(6)
     .width(Length::Fill);
     if !tweak.desktops.is_empty() {
         let names = tweak.desktops.iter().map(|d| desktop_label(state, d)).collect::<Vec<_>>().join(" / ");
-        fields = fields.push(field_row("Escritorio", names, theme::TEXT));
+        fields = fields.push(field_row(Icon::Display, "Escritorio", names, theme::TEXT));
     }
     fields = fields.push(field_row(
+        Icon::Link,
         "Requiere",
         if tweak.requires.is_empty() { "—".to_string() } else { tweak.requires.join(", ") },
         theme::TEXT,
     ));
     if tweak.relogin {
-        fields = fields.push(field_row("Sesión", "Hay que cerrar sesión y volver a entrar".into(), theme::TEXT));
+        fields = fields.push(field_row(
+            Icon::Logout,
+            "Sesión",
+            "Hay que cerrar sesión y volver a entrar".into(),
+            theme::TEXT,
+        ));
     }
     if tweak.reboot {
-        fields = fields.push(field_row("Reinicio", "Hay que reiniciar el sistema".into(), theme::TEXT));
+        fields = fields.push(field_row(
+            Icon::Power,
+            "Reinicio",
+            "Hay que reiniciar el sistema".into(),
+            theme::TEXT,
+        ));
     }
     fields = fields.push(field_row(
+        Icon::Undo,
         "Reversible",
         if tweak.revertible { "Sí".into() } else { "No automáticamente".into() },
         if tweak.revertible { theme::TEXT } else { theme::WARN },
     ));
     if let Some(err) = &tweak.detect_error {
-        fields = fields.push(field_row("Aviso", err.clone(), theme::WARN));
+        fields = fields.push(field_row(Icon::Warning, "Aviso", err.clone(), theme::WARN));
     }
     let kind = if idx == 1 { "feature" } else { "tweak" };
     let mut details = column![
@@ -1402,15 +1615,27 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
     .spacing(10)
     .width(Length::Fill);
     if !tweak.revertible && !tweak.revert_hint.is_empty() {
-        details = details.push(text(tweak.revert_hint.clone()).size(12).color(theme::MUTED).width(Length::Fill));
+        details = details.push(
+            iced::widget::row![
+                icons::icon(Icon::Info, 14.0, theme::MUTED),
+                text(tweak.revert_hint.clone()).size(12).color(theme::MUTED).width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Vertical::Top),
+        );
     }
     details.into()
 }
 
-fn card<'a>(title: &'a str, content: Element<'a, Message>) -> Element<'a, Message> {
+fn card<'a>(glyph: Icon, title: &'a str, content: Element<'a, Message>) -> Element<'a, Message> {
     container(
         column![
-            text(title).size(17).color(theme::TEXT).font(bold_font()),
+            iced::widget::row![
+                icons::icon(glyph, 18.0, theme::ACCENT),
+                text(title).size(17).color(theme::TEXT).font(bold_font()),
+            ]
+            .spacing(8)
+            .align_y(Vertical::Center),
             divider(),
             content,
         ]
@@ -1424,16 +1649,30 @@ fn card<'a>(title: &'a str, content: Element<'a, Message>) -> Element<'a, Messag
 }
 
 fn preset_box<'a>(preset: &'a Preset, enabled: bool) -> Element<'a, Message> {
-    let button = primary_btn("Aplicar preset", enabled.then(|| Message::PresetApply(preset.id.clone())));
+    let action = primary_btn_icon(
+        Icon::Play,
+        "Aplicar preset",
+        enabled.then(|| Message::PresetApply(preset.id.clone())),
+    );
     let mut chips = iced::widget::row![
-        badge(format!("{} app(s)", preset.apps.len()), theme::PANEL_HOVER, theme::TEXT),
-        badge(format!("{} ajuste(s)", preset.tweak_ids.len()), theme::PANEL_HOVER, theme::TEXT),
-        badge(format!("id: {}", preset.id), theme::ACCENT_SOFT, theme::ACCENT),
+        badge_icon(
+            Icon::Cube,
+            format!("{} app(s)", preset.apps.len()),
+            theme::PANEL_HOVER,
+            theme::TEXT,
+        ),
+        badge_icon(
+            Icon::Sliders,
+            format!("{} ajuste(s)", preset.tweak_ids.len()),
+            theme::PANEL_HOVER,
+            theme::TEXT,
+        ),
+        badge_icon(Icon::Tag, format!("id: {}", preset.id), theme::ACCENT_SOFT, theme::ACCENT),
     ]
     .spacing(6)
     .align_y(Vertical::Center);
     chips = chips.push(horizontal_space());
-    chips = chips.push(button);
+    chips = chips.push(action);
     container(
         column![
             iced::widget::row![text(&preset.name).size(15).color(theme::TEXT).font(bold_font())],
@@ -1449,34 +1688,47 @@ fn preset_box<'a>(preset: &'a Preset, enabled: bool) -> Element<'a, Message> {
     .into()
 }
 
-fn step_box<'a>(state: Option<&'a StateResponse>, number: usize, step: &'a Step) -> Element<'a, Message> {
-    let mut head = iced::widget::row![
-        text(format!("{number}.")).size(12).color(theme::MUTED).font(Font::MONOSPACE),
-        text(&step.title)
-            .size(14)
-            .color(if step.skip { theme::MUTED } else { theme::TEXT })
-            .font(bold_font()),
-    ]
-    .spacing(8)
+/// Icono y colores para la ficha de cada paso del plan según su operación.
+fn step_icon(op: &str) -> (Icon, Color, Color) {
+    match op {
+        "app.install" => (Icon::Download, theme::ACCENT, theme::ACCENT_SOFT),
+        "app.remove" => (Icon::Trash, theme::ACCENT, theme::ACCENT_SOFT),
+        "tweak.apply" => (Icon::Sliders, theme::ACCENT, theme::ACCENT_SOFT),
+        "tweak.revert" => (Icon::Undo, theme::ACCENT, theme::ACCENT_SOFT),
+        "update.dnf" => (Icon::Cube, theme::ACCENT, theme::ACCENT_SOFT),
+        "update.flatpak" => (Icon::Layers, theme::ACCENT, theme::ACCENT_SOFT),
+        "maintenance.cleanup" => (Icon::Trash, theme::ACCENT, theme::ACCENT_SOFT),
+        _ => (Icon::Play, theme::ACCENT, theme::ACCENT_SOFT),
+    }
+}
+
+fn step_box<'a>(state: Option<&'a StateResponse>, step: &'a Step) -> Element<'a, Message> {
+    let (glyph, fg, bg) = if step.skip {
+        (Icon::Minus, theme::MUTED, theme::PANEL_ALT)
+    } else {
+        step_icon(&step.op)
+    };
+    let tile = icon_tile(glyph, 15.0, 30.0, fg, bg, 8.0);
+    let mut head = iced::widget::row![text(&step.title)
+        .size(14)
+        .color(if step.skip { theme::MUTED } else { theme::TEXT })
+        .font(bold_font())]
+    .spacing(6)
     .align_y(Vertical::Center);
     if step.skip {
-        head = head.push(badge(
-            format!("omitido: {}", step.skip_reason),
-            theme::PANEL,
-            theme::MUTED,
-        ));
+        head = head.push(badge(format!("omitido: {}", step.skip_reason), theme::PANEL, theme::MUTED));
     } else {
         if step.root {
-            head = head.push(badge("root", theme::ACCENT_SOFT, theme::ACCENT));
+            head = head.push(badge_icon(Icon::Lock, "root", theme::ACCENT_SOFT, theme::ACCENT));
         }
         if !step.risk.is_empty() && step.risk != "low" {
             head = head.push(risk_badge(&step.risk));
         }
         if step.relogin {
-            head = head.push(badge("cerrar sesión", theme::WARN_SOFT, theme::WARN));
+            head = head.push(badge_icon(Icon::Logout, "cerrar sesión", theme::WARN_SOFT, theme::WARN));
         }
         if step.reboot {
-            head = head.push(badge("reiniciar", theme::WARN_SOFT, theme::WARN));
+            head = head.push(badge_icon(Icon::Power, "reiniciar", theme::WARN_SOFT, theme::WARN));
         }
         if !step.impact.is_empty() {
             if let Some(state) = state {
@@ -1488,56 +1740,87 @@ fn step_box<'a>(state: Option<&'a StateResponse>, number: usize, step: &'a Step)
             }
         }
     }
-    let mut content = column![head].spacing(4).width(Length::Fill);
+    let mut col = column![head].spacing(4).width(Length::Fill);
     if !step.skip && !step.detail.is_empty() {
         let mono = step.op.starts_with("app.") || step.op.starts_with("update.");
         let mut detail = text(&step.detail).size(12).color(theme::MUTED).width(Length::Fill);
         if mono {
             detail = detail.font(Font::MONOSPACE);
         }
-        content = content.push(detail);
+        col = col.push(detail);
     }
     let style: fn(&iced::Theme) -> container::Style = if step.skip { theme::panel_alt } else { theme::card };
-    container(content).padding(10).width(Length::Fill).style(style).into()
+    container(
+        iced::widget::row![tile, col]
+            .spacing(10)
+            .align_y(Vertical::Top)
+            .width(Length::Fill),
+    )
+    .padding(10)
+    .width(Length::Fill)
+    .style(style)
+    .into()
 }
 
-fn primary_btn<'a>(label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
+fn primary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
     let enabled = msg.is_some();
-    button(text(label).size(13).color(if enabled { theme::BG } else { theme::MUTED }))
-        .padding([8, 14])
-        .style(theme::primary_button)
-        .on_press_maybe(msg)
-        .into()
+    let color = if enabled { theme::BG } else { theme::MUTED };
+    button(
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+            .spacing(6)
+            .align_y(Vertical::Center),
+    )
+    .padding([8, 14])
+    .style(theme::primary_button)
+    .on_press_maybe(msg)
+    .into()
 }
 
-fn secondary_btn<'a>(label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
+fn secondary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
     let enabled = msg.is_some();
-    button(text(label).size(13).color(if enabled { theme::TEXT } else { theme::MUTED }))
-        .padding([8, 14])
-        .style(theme::secondary_button)
-        .on_press_maybe(msg)
-        .into()
+    let color = if enabled { theme::TEXT } else { theme::MUTED };
+    button(
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+            .spacing(6)
+            .align_y(Vertical::Center),
+    )
+    .padding([8, 14])
+    .style(theme::secondary_button)
+    .on_press_maybe(msg)
+    .into()
 }
 
-fn action_button<'a>(label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
+fn action_button_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
     let enabled = msg.is_some();
-    button(text(label).size(13).color(if enabled { theme::TEXT } else { theme::MUTED }))
-        .padding([8, 12])
-        .style(theme::secondary_button)
-        .on_press_maybe(msg)
-        .into()
+    let color = if enabled { theme::TEXT } else { theme::MUTED };
+    button(
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+            .spacing(6)
+            .align_y(Vertical::Center),
+    )
+    .padding([8, 12])
+    .style(theme::secondary_button)
+    .on_press_maybe(msg)
+    .into()
 }
 
 fn full_dialog<'a>(
+    glyph: Icon,
+    icon_fg: Color,
+    icon_bg: Color,
     title: String,
     subtitle: Option<String>,
     body: Element<'a, Message>,
     buttons: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let mut head = column![text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill)].spacing(2);
+    let mut title_col = column![text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill)].spacing(2);
     if let Some(subtitle) = subtitle {
-        head = head.push(text(subtitle).size(13).color(theme::MUTED).width(Length::Fill));
+        title_col = title_col.push(text(subtitle).size(13).color(theme::MUTED).width(Length::Fill));
     }
+    let head = iced::widget::row![icon_tile(glyph, 20.0, 38.0, icon_fg, icon_bg, 10.0), title_col]
+        .spacing(12)
+        .align_y(Vertical::Center)
+        .width(Length::Fill);
     let footer = iced::widget::row(buttons).spacing(10).align_y(Vertical::Center);
     let inner = column![
         head,
@@ -1555,20 +1838,34 @@ fn full_dialog<'a>(
     overlay_wrap(panel.into())
 }
 
+/// Tono del icono para los diálogos informativos: aviso para errores o
+/// bloqueos, información para el resto.
+fn message_tone(title: &str) -> (Icon, Color, Color) {
+    let lower = title.to_lowercase();
+    let warning = lower.contains("no se") || lower.contains("soportado") || lower.contains("conexión") || lower.contains("perdió");
+    if warning {
+        (Icon::Warning, theme::WARN, theme::WARN_SOFT)
+    } else {
+        (Icon::Info, theme::ACCENT, theme::ACCENT_SOFT)
+    }
+}
+
 fn small_dialog<'a>(title: String, body: String) -> Element<'a, Message> {
+    let (glyph, fg, bg) = message_tone(&title);
+    let head = iced::widget::row![
+        icon_tile(glyph, 20.0, 38.0, fg, bg, 10.0),
+        text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(Vertical::Center)
+    .width(Length::Fill);
     let panel = container(
         column![
-            column![
-                text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
-                text(body).size(14).color(theme::MUTED).width(Length::Fill),
-            ]
-            .spacing(8)
-            .width(Length::Fill),
-            container(
-                iced::widget::row![primary_btn("Cerrar", Some(Message::DialogClose))]
-            )
-            .width(Length::Fill)
-            .align_x(Horizontal::Right),
+            head,
+            text(body).size(14).color(theme::MUTED).width(Length::Fill),
+            container(iced::widget::row![primary_btn_icon(Icon::Check, "Cerrar", Some(Message::DialogClose))])
+                .width(Length::Fill)
+                .align_x(Horizontal::Right),
         ]
         .spacing(14)
         .width(Length::Fill),
@@ -1593,10 +1890,10 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     let ok = record.status == "ok";
     let mut body = column![].spacing(12).width(Length::Fill);
     let headline = if ok {
-        format!("✓ Completado con éxito · trabajo {}", record.job_id)
+        format!("Completado con éxito · trabajo {}", record.job_id)
     } else {
         format!(
-            "✗ Fallido: {} · trabajo {}",
+            "Fallido: {} · trabajo {}",
             record.error.clone().unwrap_or_else(|| "error desconocido".into()),
             record.job_id
         )
@@ -1610,38 +1907,64 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     );
     let mut steps = column![].spacing(6).width(Length::Fill);
     for step in &record.steps {
-        let (mark, color) = if step.ok { ("✓", theme::OK) } else { ("✗", theme::DANGER) };
-        let mut line = iced::widget::row![
-            text(mark).size(14).color(color).font(bold_font()),
-            text(step.title.clone()).size(13).color(theme::TEXT).width(Length::Fill),
-        ]
-        .spacing(8)
-        .align_y(Vertical::Top);
+        let color = if step.ok { theme::OK } else { theme::DANGER };
+        let glyph = if step.ok { Icon::CheckCircle } else { Icon::XCircle };
+        let mut text_col = column![text(step.title.clone()).size(13).color(theme::TEXT).width(Length::Fill)].spacing(2);
         if !step.ok {
             if let Some(err) = &step.error {
-                line = line.push(text(err.clone()).size(12).color(theme::DANGER));
+                text_col = text_col.push(text(err.clone()).size(12).color(theme::DANGER).width(Length::Fill));
             }
         }
-        steps = steps.push(line);
-    }
-    body = body.push(steps);
-    if ok && record.relogin {
-        body = body.push(notice_box("Cierra sesión y vuelve a entrar para aplicar los cambios de grupos.", theme::WARN_SOFT, theme::WARN, theme::WARN));
-    }
-    if ok && record.reboot {
-        body = body.push(notice_box("Reinicia el sistema para terminar.", theme::WARN_SOFT, theme::WARN, theme::WARN));
-    }
-    if let Some(log) = &record.log_file {
-        body = body.push(
-            text(format!("Log completo: {log}"))
-                .size(12)
-                .color(theme::MUTED)
-                .font(Font::MONOSPACE)
+        steps = steps.push(
+            iced::widget::row![icons::icon(glyph, 16.0, color), text_col]
+                .spacing(8)
+                .align_y(Vertical::Top)
                 .width(Length::Fill),
         );
     }
-    let buttons = vec![primary_btn("Cerrar", Some(Message::DialogClose))];
+    body = body.push(steps);
+    if ok && record.relogin {
+        body = body.push(notice_box(
+            Icon::Logout,
+            "Cierra sesión y vuelve a entrar para aplicar los cambios de grupos.",
+            theme::WARN_SOFT,
+            theme::WARN,
+            theme::WARN,
+        ));
+    }
+    if ok && record.reboot {
+        body = body.push(notice_box(
+            Icon::Power,
+            "Reinicia el sistema para terminar.",
+            theme::WARN_SOFT,
+            theme::WARN,
+            theme::WARN,
+        ));
+    }
+    if let Some(log) = &record.log_file {
+        body = body.push(
+            iced::widget::row![
+                icons::icon(Icon::List, 14.0, theme::MUTED),
+                text(format!("Log completo: {log}"))
+                    .size(12)
+                    .color(theme::MUTED)
+                    .font(Font::MONOSPACE)
+                    .width(Length::Fill),
+            ]
+            .spacing(8)
+            .align_y(Vertical::Center),
+        );
+    }
+    let buttons = vec![primary_btn_icon(Icon::Check, "Cerrar", Some(Message::DialogClose))];
+    let (glyph, fg, bg) = if ok {
+        (Icon::CheckCircle, theme::OK, theme::OK_SOFT)
+    } else {
+        (Icon::XCircle, theme::DANGER, theme::DANGER_SOFT)
+    };
     full_dialog(
+        glyph,
+        fg,
+        bg,
         "Resultado".into(),
         Some(format!("{} · {}", action_label(&record.action), record.ids.join(", "))),
         scrollable(body).height(Length::Fill).into(),
@@ -1649,12 +1972,19 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     )
 }
 
-fn notice_box<'a>(message: &'a str, bg: Color, border: Color, fg: Color) -> Element<'a, Message> {
-    container(text(message).size(12).color(fg).width(Length::Fill))
-        .padding(10)
-        .width(Length::Fill)
-        .style(theme::banner(bg, border, fg))
-        .into()
+fn notice_box<'a>(glyph: Icon, message: &'a str, bg: Color, border: Color, fg: Color) -> Element<'a, Message> {
+    container(
+        iced::widget::row![
+            icons::icon(glyph, 15.0, fg),
+            text(message).size(12).color(fg).width(Length::Fill),
+        ]
+        .spacing(8)
+        .align_y(Vertical::Center),
+    )
+    .padding(10)
+    .width(Length::Fill)
+    .style(theme::banner(bg, border, fg))
+    .into()
 }
 
 // --------------------------------------------------------------- tareas/subs
@@ -1806,6 +2136,17 @@ mod tests {
         assert_eq!(risk_label("low"), "bajo");
         assert_eq!(risk_label("medium"), "medio");
         assert_eq!(risk_label("high"), "alto");
+    }
+
+    #[test]
+    fn tonos_de_mensaje_e_iconos_de_paso() {
+        assert_eq!(message_tone("Nada que hacer").0, Icon::Info);
+        assert_eq!(message_tone("No se puede continuar").0, Icon::Warning);
+        assert_eq!(message_tone("Conexión perdida").0, Icon::Warning);
+        assert_eq!(step_icon("app.install").0, Icon::Download);
+        assert_eq!(step_icon("tweak.apply").0, Icon::Sliders);
+        assert_eq!(step_icon("update.flatpak").0, Icon::Layers);
+        assert_eq!(step_icon("maintenance.cleanup").0, Icon::Trash);
     }
 
     #[test]

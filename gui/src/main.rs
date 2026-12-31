@@ -8,6 +8,7 @@
 
 mod api;
 mod app;
+mod icons;
 mod theme;
 
 use std::process::exit;
