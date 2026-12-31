@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar, TypeVar
 
@@ -12,6 +13,7 @@ from .models import IMPACT_LABELS
 SECTIONS = ("tweaks", "features")
 RISKS = ("low", "medium", "high")
 DESKTOPS = ("kde", "xfce")
+TWEAK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
 @dataclass(frozen=True)
@@ -48,8 +50,17 @@ T = TypeVar("T", bound=type)
 def tweak(**kwargs: Any):
     """Decorador que valida metadatos y registra la clase en TWEAK_REGISTRY."""
     meta = TweakMeta(**kwargs)
+    if not TWEAK_ID_RE.fullmatch(meta.id):
+        raise ValueError(f"id de tweak inválido: {meta.id!r}")
+    if meta.id in TWEAK_REGISTRY:
+        raise ValueError(f"ID de tweak duplicado: {meta.id}")
     if meta.section not in SECTIONS:
         raise ValueError(f"{meta.id}: sección inválida {meta.section!r}")
+    if meta.section == "features":
+        if not meta.root:
+            raise ValueError(f"{meta.id}: un feature debe declarar root=True")
+        if not meta.id.startswith("feature."):
+            raise ValueError(f"{meta.id}: un feature debe empezar por «feature.»")
     if meta.risk not in RISKS:
         raise ValueError(f"{meta.id}: riesgo inválido {meta.risk!r}")
     for desktop in meta.desktops:
@@ -60,6 +71,8 @@ def tweak(**kwargs: Any):
             raise ValueError(f"{meta.id}: impacto inválido {item!r}")
 
     def decorator(cls: T):
+        if meta.id in TWEAK_REGISTRY:
+            raise ValueError(f"ID de tweak duplicado: {meta.id}")
         cls.meta = meta
         TWEAK_REGISTRY[meta.id] = cls
         return cls

@@ -615,8 +615,6 @@ class JobRunner:
                     log_lines.append(f"    ✗ {event.get('error') or 'error'}")
             emit(event)
 
-        send({"type": "plan", "plan": plan.to_dict()})
-
         record_steps: list[dict[str, Any]] = []
         status = "ok"
         error: str | None = None
@@ -650,6 +648,7 @@ class JobRunner:
                 raise failure
 
         try:
+            send({"type": "plan", "plan": plan.to_dict()})
             for step in plan.pending:
                 if step.root:
                     root_batch.append(step)
@@ -736,7 +735,10 @@ class JobRunner:
             self.store.append_record(record)
         except OSError:
             pass
-        send({"type": "finished", "ok": status == "ok", "record": record})
+        try:
+            send({"type": "finished", "ok": status == "ok", "record": record})
+        except Exception:
+            pass
         return record
 
     def _run_user_step(self, step: Step, ctx: Context) -> None:
@@ -767,6 +769,8 @@ class JobRunner:
             "user": self.user,
             "steps": [{"op": s.op, "id": s.id} for s in steps],
         }
+        if self.distro.desktop in ("kde", "xfce"):
+            payload["desktop"] = self.distro.desktop
         results: list[dict[str, Any]] = [
             {"op": s.op, "id": s.id, "title": s.title, "ok": False, "error": None} for s in steps
         ]
@@ -868,6 +872,11 @@ class JobRunner:
                 )
             return recorded, PrivilegeError(
                 str(done_msg.get("error") or "El helper root informó de un fallo.")
+            )
+        if len(finished) != len(steps):
+            faltan = [steps[i].title for i in range(len(steps)) if i not in finished]
+            return recorded, PrivilegeError(
+                "El helper root no confirmó todos los pasos: " + ", ".join(f"«{title}»" for title in faltan)
             )
         return recorded, None
 

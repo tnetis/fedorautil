@@ -29,10 +29,11 @@ def helper_command(env: Mapping[str, str] | None = None) -> list[str]:
         return shlex.split(override)
     if INSTALLED_HELPER.exists():
         return [str(INSTALLED_HELPER)]
-    # Ejecución desde el código fuente: python -m fedorautil.helper con el
-    # directorio que contiene el paquete en PYTHONPATH (sudo/pkexec lo limpian).
+    # Ejecución desde el código fuente: python -P -m fedorautil.helper con el
+    # directorio que contiene el paquete en PYTHONPATH. -P evita que el cwd del
+    # usuario pueda sombrear el paquete al ejecutarse como root.
     package_parent = str(Path(__file__).resolve().parents[2])
-    return ["env", f"PYTHONPATH={package_parent}", sys.executable, "-m", "fedorautil.helper"]
+    return ["env", f"PYTHONPATH={package_parent}", sys.executable, "-P", "-m", "fedorautil.helper"]
 
 
 def resolve_mode(
@@ -52,12 +53,6 @@ def resolve_mode(
         raise PrivilegeError(f"Modo de privilegios inválido: {mode!r} (usa auto, pkexec o sudo).")
     if mode != "auto":
         return mode
-    if frontend == "web":
-        if which("pkexec"):
-            return "pkexec"
-        if which("sudo"):
-            return "sudo"
-        raise PrivilegeError("No se encontró pkexec ni sudo para obtener privilegios de root.")
     has_display = bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
     over_ssh = bool(env.get("SSH_CONNECTION") or env.get("SSH_TTY"))
     if which("pkexec") and has_display and not over_ssh:
@@ -118,6 +113,7 @@ def launch_helper(
             text=True,
             errors="replace",
             env=dict(env),
+            cwd="/",
         )
     except FileNotFoundError as exc:
         raise PrivilegeError(f"No se encontró «{argv[0]}» para ejecutar el helper.") from exc

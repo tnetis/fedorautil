@@ -556,6 +556,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if command == "web":
         if _refuse_root():
             return EXIT_USAGE
+    if command in ("install", "remove", "apply", "revert", "update", "undo", "cleanup"):
+        if _refuse_root():
+            return EXIT_USAGE
 
     # Construcción perezosa del runner: los subcomandos de solo lectura también
     # lo usan para cargar catálogo y detectar el sistema.
@@ -577,8 +580,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_preset(runner, args)
 
     if command in ("install", "remove", "apply", "revert", "update", "undo", "cleanup"):
-        if _refuse_root():
-            return EXIT_USAGE
         if command == "cleanup":
             return _run_action(runner, ACTION_CLEANUP, [], args)
         if command == "install":

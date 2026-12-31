@@ -132,6 +132,13 @@ class AuthAndStaticTests(WebTestBase):
         status, _, _ = self.request("POST", "/api/plan", body={"action": "apply", "ids": []}, host="evil.example:80",
                                     headers={"X-FAU": "1"})
         self.assertEqual(status, 403)
+        status, _, _ = self.request("GET", "/health", cookie=False, host=f"LOCALHOST:{self.port}")
+        self.assertEqual(status, 200, "la comparación de Host debe ignorar mayúsculas")
+        status, _ = self.api(
+            "POST", "/api/plan", {"action": "apply", "ids": ["dnf.parallel"]},
+            headers={"Origin": f"HTTP://LOCALHOST:{self.port}"},
+        )
+        self.assertEqual(status, 200, "la comparación de Origin debe ignorar mayúsculas")
 
     def test_api_requires_cookie_and_csrf_header(self):
         status, _, _ = self.request("GET", "/api/state", cookie=False)

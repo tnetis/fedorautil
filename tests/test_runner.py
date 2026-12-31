@@ -375,6 +375,26 @@ class ExecutionTests(RunnerTestBase):
         self.assertEqual(self.launches[0]["frontend"], "tui")
         self.assertFalse(self.launches[0]["interactive"])
 
+    def test_root_batch_exige_todos_los_step_finished(self):
+        self.launch_override = (0, "pkexec", [json.dumps({"type": "done", "ok": True, "error": None})])
+        runner = self.make_runner()
+        plan = runner.build_plan("install", ["firefox"])
+        record = self.execute(runner, plan)
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["error_kind"], "privilege")
+        self.assertIn("no confirmó todos los pasos", record["error"])
+
+    def test_execute_no_lanza_si_emit_falla(self):
+        runner = self.make_runner()
+        plan = runner.build_plan("apply", ["dnf.parallel"])
+
+        def broken(_event):
+            raise RuntimeError("pipe roto")
+
+        record = runner.execute(plan, emit=broken, frontend="test")
+        self.assertEqual(record["status"], "failed")
+        self.assertIn("pipe roto", record["error"])
+
 
 class UndoTests(RunnerTestBase):
     def _record(self, job_id, steps, status="ok", action="preset"):

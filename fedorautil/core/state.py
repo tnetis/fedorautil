@@ -13,6 +13,22 @@ from typing import Any, Mapping
 SYSTEM_DATA_DIR = Path("/var/lib/fedorautil")
 
 
+def _copy_file(src: Path, dest: Path) -> None:
+    """Copia un archivo de respaldo con permisos de solo propietario."""
+    try:
+        with src.open("rb") as source:
+            fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as target:
+                shutil.copyfileobj(source, target)
+        shutil.copystat(src, dest)
+    finally:
+        if dest.exists():
+            try:
+                os.chmod(dest, 0o600)
+            except OSError:
+                pass
+
+
 def user_dirs(env: Mapping[str, str] | None = None) -> tuple[Path, Path]:
     """Devuelve (state_dir, data_dir) del usuario según XDG."""
     env = os.environ if env is None else env
@@ -26,6 +42,8 @@ class Backup:
     """Copia de archivos antes de modificarlos, con manifiesto JSON."""
 
     def __init__(self, base_dir: Path, job_id: str):
+        if not job_id or job_id in (".", "..") or "/" in job_id or "\\" in job_id:
+            raise ValueError("job_id inválido para el backup")
         self.job_id = job_id
         self.dir = Path(base_dir) / "backups" / job_id
         self.files_dir = self.dir / "files"
@@ -38,6 +56,17 @@ class Backup:
             except (OSError, ValueError):
                 self.entries = {}
 
+    def _ensure_dirs(self) -> None:
+        # Las copias pueden contener configuración sensible: solo el propietario,
+        # y antes de copiar nada (no después).
+        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.files_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for directory in (self.dir, self.files_dir):
+            try:
+                os.chmod(directory, 0o700)
+            except OSError:
+                pass
+
     def backup(self, path: Path) -> Path | None:
         """Copia path si existe y aún no estaba respaldado. Devuelve el destino."""
         path = Path(path)
@@ -47,27 +76,33 @@ class Backup:
         if not path.exists() or not path.is_file():
             return None
         rel = key.lstrip("/")
+        self._ensure_dirs()
         dest = self.files_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, dest)
+        current = dest.parent
+        while current != self.files_dir and self.files_dir in current.parents:
+            try:
+                os.chmod(current, 0o700)
+            except OSError:
+                pass
+            current = current.parent
+        _copy_file(path, dest)
         self.entries[key] = rel
         self._save()
         return dest
 
     def _save(self) -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
-        # Las copias pueden contener configuración sensible: solo el propietario.
-        for directory in (self.dir, self.files_dir):
-            try:
-                os.chmod(directory, 0o700)
-            except OSError:
-                pass
+        self._ensure_dirs()
         payload = {
             "job_id": self.job_id,
             "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "files": self.entries,
         }
         self.manifest_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        try:
+            os.chmod(self.manifest_path, 0o600)
+        except OSError:
+            pass
 
 
 class StateStore:

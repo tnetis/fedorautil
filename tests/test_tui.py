@@ -35,12 +35,16 @@ def _async_to_sync(fn):
 @unittest.skipUnless(HAS_TEXTUAL, "Textual no está instalado (python3-textual)")
 class TuiTests(RunnerFixture, unittest.TestCase):
     # Cada test async corre en su propio asyncio.run(): con IsolatedAsyncioTestCase
-    # (modo debug) la TUI tarda ~10x más en asentar cada paso.
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
-        for name, value in list(cls.__dict__.items()):
-            if name.startswith("test") and inspect.iscoroutinefunction(value):
-                setattr(cls, name, _async_to_sync(value))
+    # (modo debug) la TUI tarda ~10x más en asentar cada paso. El envolvimiento
+    # se aplica después de definir la clase (ver más abajo): __init_subclass__
+    # solo se ejecuta en subclases, no en la propia clase.
+    def test_no_quedan_tests_async_sin_envolver(self):
+        pendientes = [
+            name
+            for name, value in TuiTests.__dict__.items()
+            if name.startswith("test") and inspect.iscoroutinefunction(value)
+        ]
+        self.assertEqual(pendientes, [], "hay tests async sin _async_to_sync")
 
     async def wait_until(self, pilot, cond, *, tries: int = 120, delay: float = 0.05) -> bool:
         for _ in range(tries):
@@ -336,6 +340,12 @@ class TuiTests(RunnerFixture, unittest.TestCase):
             message = str(app.screen.query_one("#message-body", Static).render()).lower()
             self.assertIn("no están soportadas", message)
             self.assertEqual(self.launches, [])
+
+
+if HAS_TEXTUAL:
+    for _name, _value in list(TuiTests.__dict__.items()):
+        if _name.startswith("test") and inspect.iscoroutinefunction(_value):
+            setattr(TuiTests, _name, _async_to_sync(_value))
 
 
 if __name__ == "__main__":

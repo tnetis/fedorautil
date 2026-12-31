@@ -1,13 +1,16 @@
+import stat
 import tempfile
 import unittest
 from pathlib import Path
 
 from fedorautil.core import inifile
 from fedorautil.core.catalog import load_catalog, validate_catalog
+from fedorautil.core.context import Context
 from fedorautil.core.distro import detect_distro, desktop_compatible
 from fedorautil.core.errors import CatalogError
 from fedorautil.core.state import Backup, StateStore, user_dirs
 from fedorautil.core.tweak import get_tweaks
+from tests.fakes import make_distro
 
 
 class IniFileTests(unittest.TestCase):
@@ -215,6 +218,11 @@ class StateTests(unittest.TestCase):
             dest = backup.backup(origin)
             self.assertIsNotNone(dest)
             self.assertEqual(dest.read_text(encoding="utf-8"), "v1")
+            self.assertEqual(stat.S_IMODE(backup.dir.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(backup.files_dir.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(dest.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(dest.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(backup.manifest_path.stat().st_mode), 0o600)
             origin.write_text("v2", encoding="utf-8")
             dest2 = backup.backup(origin)
             self.assertEqual(dest2, dest)
@@ -222,6 +230,13 @@ class StateTests(unittest.TestCase):
             manifest = backup.manifest_path.read_text(encoding="utf-8")
             self.assertIn(str(origin), manifest)
             self.assertIsNone(backup.backup(tmp / "no-existe"))
+
+    def test_backup_rejects_unsafe_job_ids(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for job_id in ("", ".", "..", "a/b"):
+                with self.assertRaises(ValueError):
+                    Backup(tmp / "data", job_id)
 
     def test_history_newest_first_and_tolerates_corrupt_lines(self):
         with tempfile.TemporaryDirectory() as td:
@@ -234,6 +249,30 @@ class StateTests(unittest.TestCase):
             store.append_record({"job_id": "b", "status": "failed"})
             self.assertEqual([r["job_id"] for r in store.history()], ["b", "a"])
             self.assertEqual([r["job_id"] for r in store.history(limit=1)], ["b"])
+
+
+class ContextTests(unittest.TestCase):
+    def test_capture_tolera_salida_no_utf8(self):
+        with tempfile.TemporaryDirectory() as td:
+            ctx = Context(make_distro(), env={"PATH": "/usr/bin:/bin", "HOME": td}, home=td)
+            res = ctx.query(["/bin/sh", "-c", "printf '\\377\\376ok'"])
+            self.assertEqual(res.returncode, 0)
+            self.assertIn("ok", res.stdout)
+
+    def test_write_text_es_atomico_y_conserva_modo_y_symlink(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            target = tmp / "conf.ini"
+            target.write_text("viejo\n", encoding="utf-8")
+            target.chmod(0o640)
+            link = tmp / "link.ini"
+            link.symlink_to(target)
+            ctx = Context(make_distro(), env={"HOME": td}, home=td)
+            ctx.write_text(link, "nuevo\n")
+            self.assertTrue(link.is_symlink(), "no debe reemplazar el enlace simbólico")
+            self.assertEqual(target.read_text(encoding="utf-8"), "nuevo\n")
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
+            self.assertEqual([p.name for p in tmp.iterdir() if p.name.endswith(".tmp")], [])
 
 
 if __name__ == "__main__":

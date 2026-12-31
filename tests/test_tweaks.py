@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from fedorautil.core.errors import TweakError
-from fedorautil.core.tweak import get_tweaks
+from fedorautil.core.tweak import Tweak, get_tweaks, tweak
 from fedorautil.tweaks import common
 from fedorautil.tweaks.features import (
     FLATHUB_URL,
@@ -18,6 +18,24 @@ from fedorautil.tweaks.features import (
 from fedorautil.tweaks.kde import KdeBaloo, KdeKwinEffects, KdeSplash
 from fedorautil.tweaks.xfce import XfceCompositing, XfceDarkTheme, XfceScreensaverLock
 from tests.fakes import FakeContext, make_distro
+
+
+class TweakMetadataTests(unittest.TestCase):
+    def test_rejects_duplicate_id(self):
+        with self.assertRaises(ValueError):
+            @tweak(id="dnf.parallel", title="Duplicado", summary="x")
+            class _Dup(Tweak):
+                pass
+
+    def test_rejects_invalid_feature_metadata(self):
+        with self.assertRaises(ValueError):
+            @tweak(id="feature.prueba", section="features", root=False, title="x", summary="x")
+            class _NoRoot(Tweak):
+                pass
+        with self.assertRaises(ValueError):
+            @tweak(id="prueba.feature", section="features", root=True, title="x", summary="x")
+            class _BadPrefix(Tweak):
+                pass
 
 
 class CommonTweaksTests(unittest.TestCase):

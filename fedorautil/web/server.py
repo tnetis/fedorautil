@@ -206,7 +206,7 @@ class _Handler(BaseHTTPRequestHandler):
         pass  # silencio: la consola del usuario queda limpia
 
     def _host_ok(self) -> bool:
-        host = self.headers.get("Host", "")
+        host = self.headers.get("Host", "").strip().lower()
         return host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"[::1]:{self.port}")
 
     def _cookie_ok(self) -> bool:
@@ -222,6 +222,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is None:
             return True
+        origin = origin.strip().lower()
         return origin in (f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}")
 
     def _send_json(self, status: int, payload: Any) -> None:
@@ -496,6 +497,11 @@ class WebServer:
 
     def stop(self) -> None:
         self.state.stop_event.set()
+        with self.state.lock:
+            timer = self.state._shutdown_timer
+            self.state._shutdown_timer = None
+        if timer is not None:
+            timer.cancel()
         self.httpd.shutdown()
         self.httpd.server_close()
         if self._thread is not None:
@@ -513,11 +519,13 @@ def serve_web(
     runner = runner or JobRunner()
     server = WebServer(runner, port=port, auto_shutdown=auto_shutdown)
     url = server.start()
-    print("Fedorautil web está listo.")
-    print(f"Abre esta URL en tu navegador:\n\n  {url}\n")
+    # flush=True es importante: si la GUI arranca el backend con stdout por
+    # tubería, Python usaría buffering por bloques y la URL no llegaría nunca.
+    print("Fedorautil web está listo.", flush=True)
+    print(f"Abre esta URL en tu navegador:\n\n  {url}\n", flush=True)
     if auto_shutdown:
-        print("El servidor se cerrará solo unos segundos después de cerrar la pestaña.")
-    print("Pulsa Ctrl+C para detenerlo ahora.")
+        print("El servidor se cerrará solo unos segundos después de cerrar la pestaña.", flush=True)
+    print("Pulsa Ctrl+C para detenerlo ahora.", flush=True)
     if open_browser:
         try:
             webbrowser.open(url)

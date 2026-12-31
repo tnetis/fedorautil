@@ -13,6 +13,7 @@ import pwd
 import shlex
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -98,6 +99,7 @@ class Context:
                     argv,
                     input=input,
                     text=True,
+                    errors="replace",
                     capture_output=True,
                     env=run_env,
                     check=False,
@@ -179,12 +181,47 @@ class Context:
     ) -> None:
         path = Path(path)
         self._backup(path)
-        if not self.dry_run:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Escritura in-place: conserva permisos y etiqueta SELinux del archivo.
-            path.write_text(content, encoding="utf-8")
-            if mode is not None:
-                os.chmod(path, mode)
+        if self.dry_run:
+            return
+        # Si el destino es un symlink, escribir en su objetivo sin reemplazar el enlace.
+        target = path.resolve(strict=False) if path.is_symlink() else path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            st = target.stat()
+        except OSError:
+            st = None
+        target_mode = mode if mode is not None else ((st.st_mode & 0o7777) if st is not None else 0o644)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(content)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, target_mode)
+            if st is not None:
+                try:
+                    os.chown(tmp, st.st_uid, st.st_gid)
+                except (AttributeError, PermissionError, OSError):
+                    pass
+                # Conserva xattrs/etiqueta SELinux cuando el sistema lo permita.
+                try:
+                    for attr in os.listxattr(target, follow_symlinks=False):
+                        try:
+                            os.setxattr(
+                                tmp, attr, os.getxattr(target, attr, follow_symlinks=False), follow_symlinks=False
+                            )
+                        except OSError:
+                            pass
+                except OSError:
+                    pass
+            os.replace(tmp, target)
+        except Exception:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
 
     def remove_file(self, path: str | os.PathLike[str]) -> bool:
         path = Path(path)

@@ -17,8 +17,22 @@ def which_from(*names):
 
 
 class ResolveModeTests(unittest.TestCase):
-    def test_web_always_pkexec(self):
+    def test_web_prefers_pkexec_with_display_and_sudo_without_it(self):
         self.assertEqual(privileges.resolve_mode("web", env={}, which=which_from("pkexec")), "pkexec")
+        self.assertEqual(
+            privileges.resolve_mode("web", env={"DISPLAY": ":0"}, which=which_from("pkexec", "sudo")),
+            "pkexec",
+        )
+        self.assertEqual(
+            privileges.resolve_mode("web", env={}, which=which_from("pkexec", "sudo")), "sudo"
+        )
+        self.assertEqual(
+            privileges.resolve_mode(
+                "web", env={"DISPLAY": "localhost:10.0", "SSH_CONNECTION": "1 2 3 4"},
+                which=which_from("pkexec", "sudo"),
+            ),
+            "sudo",
+        )
 
     def test_terminal_prefers_sudo_without_display(self):
         self.assertEqual(
@@ -78,7 +92,7 @@ class HelperCommandTests(unittest.TestCase):
         self.assertTrue(cmd[1].startswith("PYTHONPATH="))
         root = Path(cmd[1].split("=", 1)[1])
         self.assertTrue((root / "fedorautil" / "helper.py").exists())
-        self.assertEqual(cmd[2:], [sys.executable, "-m", "fedorautil.helper"])
+        self.assertEqual(cmd[2:], [sys.executable, "-P", "-m", "fedorautil.helper"])
 
 
 class HelperArgvTests(unittest.TestCase):

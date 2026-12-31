@@ -3,11 +3,11 @@
 # Pruebas del núcleo, CLI y web (sin dependencias externas). La TUI se omite
 # automáticamente si Textual no está instalado.
 test:
-	python3 -m unittest discover -s tests -t .
+	python3 -W error::RuntimeWarning -m unittest discover -s tests -t .
 
 # Pruebas de la TUI (necesita Textual: en Fedora, python3-textual).
 test-tui:
-	python3 -m unittest tests.test_tui -v
+	python3 -W error::RuntimeWarning -m unittest tests.test_tui -v
 
 tui:
 	python3 -m fedorautil

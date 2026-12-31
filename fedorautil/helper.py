@@ -18,7 +18,7 @@ from typing import Any, Callable
 from .core import updates
 from .core.catalog import Catalog, load_catalog
 from .core.context import Context
-from .core.distro import detect_distro
+from .core.distro import desktop_compatible, detect_distro
 from .core.errors import FedorautilError, TweakError
 from .core.models import (
     ALL_OPS,
@@ -37,7 +37,7 @@ from .core.tweak import Tweak, get_tweaks
 SAFE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 MAX_STEPS = 200
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
-JOB_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+JOB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -49,7 +49,7 @@ def validate_payload(payload: Any) -> tuple[str, str, list[dict[str, str]]]:
     if payload.get("version") != 1:
         raise ValueError("versión de payload no soportada")
     job_id = payload.get("job_id")
-    if not isinstance(job_id, str) or not JOB_ID_RE.match(job_id):
+    if not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
         raise ValueError("job_id inválido")
     user = payload.get("user")
     if not isinstance(user, str) or not user or ":" in user or "/" in user:
@@ -58,6 +58,9 @@ def validate_payload(payload: Any) -> tuple[str, str, list[dict[str, str]]]:
         pwd.getpwnam(user)
     except KeyError as exc:
         raise ValueError(f"el usuario «{user}» no existe") from exc
+    desktop = payload.get("desktop")
+    if desktop is not None and desktop not in ("kde", "xfce"):
+        raise ValueError(f"escritorio inválido: {desktop!r}")
     raw_steps = payload.get("steps")
     if not isinstance(raw_steps, list) or not raw_steps or len(raw_steps) > MAX_STEPS:
         raise ValueError("lista de pasos inválida")
@@ -69,10 +72,57 @@ def validate_payload(payload: Any) -> tuple[str, str, list[dict[str, str]]]:
         ident = item.get("id")
         if op not in ALL_OPS:
             raise ValueError(f"operación no permitida: {op!r}")
-        if not isinstance(ident, str) or not ID_RE.match(ident):
+        if not isinstance(ident, str) or not ID_RE.fullmatch(ident):
             raise ValueError(f"id inválido: {ident!r}")
         steps.append({"op": op, "id": ident})
     return job_id, user, steps
+
+
+def _caller_ok(user: str) -> bool:
+    """Comprueba que el usuario del payload coincide con quien eleva privilegios."""
+    for key in ("PKEXEC_UID", "SUDO_UID"):
+        raw = os.environ.get(key)
+        if not raw:
+            continue
+        try:
+            expected = pwd.getpwuid(int(raw)).pw_name
+        except (ValueError, KeyError, OverflowError):
+            return False
+        if expected != user:
+            return False
+    return True
+
+
+def _check_system(distro) -> None:
+    if not distro.is_fedora:
+        raise TweakError("Sistema no soportado: el helper solo funciona en Fedora.")
+    if distro.is_atomic:
+        raise TweakError("Las ediciones atómicas de Fedora no están soportadas.")
+    if not distro.dnf:
+        raise TweakError("No se encontró dnf ni dnf5 en el sistema.")
+
+
+def _ensure_requires(
+    title: str,
+    requires: tuple[str, ...],
+    ctx: Context,
+    tweaks: dict[str, type[Tweak]],
+    applied_in_batch: set[str],
+) -> None:
+    for req in requires:
+        if req in applied_in_batch:
+            continue
+        cls = tweaks.get(req)
+        if cls is None:
+            raise TweakError(f"«{title}» requiere «{req}», que no existe en el catálogo.")
+        try:
+            present = bool(cls().detect(ctx))
+        except Exception as exc:
+            raise TweakError(
+                f"No se pudo comprobar el requisito «{req}» de «{title}»: {str(exc) or exc.__class__.__name__}"
+            ) from exc
+        if not present:
+            raise TweakError(f"«{title}» requiere «{req}», que no está aplicado.")
 
 
 def _run_step(
@@ -82,19 +132,21 @@ def _run_step(
     distro,
     tweaks: dict[str, type[Tweak]],
     catalog: Catalog,
+    desktop: str,
+    applied_in_batch: set[str],
 ) -> None:
     op, ident = step["op"], step["id"]
-    if op == OP_APP_INSTALL:
+    if op in (OP_APP_INSTALL, OP_APP_REMOVE):
         app = catalog.apps.get(ident)
         if app is None:
             raise TweakError(f"Aplicación desconocida en el catálogo: «{ident}».")
-        install_app(ctx, app)
-        return
-    if op == OP_APP_REMOVE:
-        app = catalog.apps.get(ident)
-        if app is None:
-            raise TweakError(f"Aplicación desconocida en el catálogo: «{ident}».")
-        remove_app(ctx, app)
+        if not desktop_compatible(app.desktops, desktop):
+            raise TweakError(f"«{app.name}» no está disponible en el escritorio detectado ({desktop}).")
+        if op == OP_APP_INSTALL:
+            _ensure_requires(app.name, app.requires, ctx, tweaks, applied_in_batch)
+            install_app(ctx, app)
+        else:
+            remove_app(ctx, app)
         return
     if op in (OP_TWEAK_APPLY, OP_TWEAK_REVERT):
         cls = tweaks.get(ident)
@@ -103,6 +155,10 @@ def _run_step(
         meta = cls.meta
         if not meta.root:
             raise TweakError(f"«{ident}» es un tweak de usuario y no puede ejecutarse como root.")
+        if not meta.applies_to(desktop):
+            raise TweakError(
+                f"«{meta.title}» no está disponible en el escritorio detectado ({desktop})."
+            )
         tweak = cls()
         if op == OP_TWEAK_REVERT:
             if not meta.revertible:
@@ -110,6 +166,7 @@ def _run_step(
                 raise TweakError(f"«{meta.title}» no se puede revertir automáticamente.{hint}")
             tweak.revert(ctx)
         else:
+            _ensure_requires(meta.title, meta.requires, ctx, tweaks, applied_in_batch)
             tweak.apply(ctx)
         return
     if op == OP_UPDATE_DNF:
@@ -136,21 +193,42 @@ def process(
     """Ejecuta los pasos del payload y emite eventos. Devuelve el código de salida."""
     try:
         _job_id, _user, steps = validate_payload(payload)
+        _check_system(distro)
     except ValueError as exc:
         message = f"Petición inválida para el helper: {exc}"
         emit({"type": "log", "message": message})
         emit({"type": "done", "ok": False, "error": message})
         return 2
+    except TweakError as exc:
+        message = str(exc)
+        emit({"type": "log", "message": message})
+        emit({"type": "done", "ok": False, "error": message})
+        return 2
 
+    raw_desktop = payload.get("desktop") if isinstance(payload, dict) else None
+    desktop = raw_desktop if raw_desktop in ("kde", "xfce") else distro.desktop
+    applied_in_batch: set[str] = set()
     for index, step in enumerate(steps):
         emit({"type": "step_started", "index": index, "op": step["op"], "id": step["id"]})
         try:
-            _run_step(step, ctx=ctx, distro=distro, tweaks=tweaks, catalog=catalog)
+            _run_step(
+                step,
+                ctx=ctx,
+                distro=distro,
+                tweaks=tweaks,
+                catalog=catalog,
+                desktop=desktop,
+                applied_in_batch=applied_in_batch,
+            )
         except Exception as exc:  # se informa al backend y se detiene el lote
             message = str(exc) or exc.__class__.__name__
             emit({"type": "step_finished", "index": index, "ok": False, "error": message})
             emit({"type": "done", "ok": False, "error": message})
             return 1
+        if step["op"] == OP_TWEAK_APPLY:
+            applied_in_batch.add(step["id"])
+        elif step["op"] == OP_TWEAK_REVERT:
+            applied_in_batch.discard(step["id"])
         emit({"type": "step_finished", "index": index, "ok": True, "error": None})
     emit({"type": "done", "ok": True, "error": None})
     return 0
@@ -179,6 +257,12 @@ def main(argv: list[str] | None = None) -> int:
         job_id, user, _steps = validate_payload(payload)
     except (ValueError, json.JSONDecodeError) as exc:
         message = f"Petición inválida para el helper: {exc}"
+        _emit({"type": "log", "message": message})
+        _emit({"type": "done", "ok": False, "error": message})
+        return 2
+
+    if not _caller_ok(user):
+        message = "El usuario del payload no coincide con quien invoca el helper."
         _emit({"type": "log", "message": message})
         _emit({"type": "done", "ok": False, "error": message})
         return 2
