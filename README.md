@@ -168,7 +168,8 @@ múltiple, panel de detalles, confirmación del plan, diálogo de ejecución con
 log en vivo, resultado, mantenimiento, presets y `--check` (prueba de humo sin
 ventana). Tiene un set propio de iconos SVG monocromos (rejilla 24×24, trazo
 1.8, metáforas simples y siempre con etiqueta de texto) inspirado en las
-Human Interface Guidelines de Apple sobre iconos. La compilación y los tests se hacen en **GitHub Actions**
+Human Interface Guidelines de Apple sobre iconos, y usa la tipografía **Inter**
+(Regular/Medium/SemiBold/Bold, SIL OFL) incrustada en el binario. La compilación y los tests se hacen en **GitHub Actions**
 (`.github/workflows/ci.yml`): el job `gui` ejecuta `cargo test --locked` y
 `cargo build --release --locked` y publica el binario como artefacto
 `fedorautil-gui-linux-x86_64`. Se renderiza con `wgpu` (fallback `tiny-skia`);
@@ -201,7 +202,8 @@ fedorautil/
 ├── catalog/presets/*.toml     # presets
 ├── tui/app.py, tui/screens.py # TUI Textual
 ├── web/server.py, web/static/ # servidor local y frontend sin build
-├── gui/                       # GUI Rust + iced (modo oscuro), ver gui/README.md
+├── gui/                       # GUI Rust + iced (modo oscuro, iconos SVG, fuente Inter), ver gui/README.md
+├── AGENTS.md                  # guía para agentes/colaboradores y reglas de mantenimiento
 ├── tests/                     # 160 pruebas (unittest, stdlib + Textual opcional)
 ├── docs/linutil.md            # revisión de Linutil y qué adoptar
 ├── packaging/                 # spec RPM, helper, .desktop

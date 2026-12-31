@@ -22,6 +22,23 @@ HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
 - **Modo oscuro**: paleta fija (#0f141b de fondo, paneles #171e28/#1c2431,
   acento #6fa8ff, OK #5fd08f, aviso #f0c04f, error #ff8178).
 
+## Capturas
+
+Tomadas del binario release compilado en GitHub Actions (artefacto aarch64)
+ejecutado bajo Xvfb con el backend Fedorautil simulado.
+
+![Vista principal](screenshots/main.png)
+
+| Tweaks | Ajustes |
+|---|---|
+| ![Tweaks](screenshots/tweaks.png) | ![Ajustes](screenshots/settings.png) |
+
+| Confirmar plan | Ejecutando |
+|---|---|
+| ![Confirmar plan](screenshots/confirm.png) | ![Ejecutando](screenshots/job.png) |
+
+![Resultado](screenshots/result.png)
+
 ## Iconos y estilo visual
 
 Set propio de 28 iconos SVG monocromos en `gui/assets/icons/`, incrustados en
@@ -50,6 +67,22 @@ texto o el color semántico (acierto, aviso, error, acento). El diseño sigue la
 - Las acciones del plan muestran un icono por tipo de paso (instalar, aplicar,
   revertir, actualizar DNF/Flatpak, limpiar) en una ficha de color suave; los
   avisos de root, sesión y reinicio usan candado, salida y encendido.
+
+## Tipografía: Inter
+
+La interfaz usa **Inter** (Regular, Medium, SemiBold y Bold), incrustada en el
+binario desde `assets/fonts/` con `include_bytes!` y licencia SIL Open Font
+License 1.1 (`assets/fonts/Inter-LICENSE.txt`). Se registra en `app::run` con
+`.font(...)` y `.default_font(theme::body_font())`:
+
+- texto normal → `theme::body_font()` (Inter Regular);
+- etiquetas de botones → `theme::medium_font()` (Inter Medium);
+- títulos y pestañas → `theme::bold_font()` (Inter Bold);
+- logs, comandos e identificadores → monoespaciada del sistema
+  (`Font::MONOSPACE`).
+
+Así la GUI se ve igual en cualquier Fedora aunque no estén instaladas las
+fuentes del sistema (solo necesita alguna fuente monoespaciada para los logs).
 
 ## Cómo funciona
 
@@ -113,7 +146,7 @@ FEDORAUTIL_BACKEND='python3 -m fedorautil' fedorautil-gui  # comando alternativo
 
 ```bash
 cd gui
-cargo test          # 18 pruebas: URL/token, SSE, JSON de estado/plan, búsqueda, etiquetas, tema oscuro e iconos
+cargo test          # 19 pruebas: URL/token, SSE, JSON de estado/plan, búsqueda, etiquetas, tema oscuro, iconos y fuentes Inter
 ```
 
 La prueba de integración sin ventana contra el backend real simulado:
@@ -136,17 +169,18 @@ gui/
 │   ├── api.rs     # modelos JSON, cliente HTTP/SSE (ureq), spawn del backend, tests
 │   ├── app.rs     # estado, mensajes, update, suscripciones, vistas y diálogos
 │   ├── icons.rs   # iconos SVG incrustados, tintado y tests del set
-│   └── theme.rs   # paleta oscura y estilos de widgets
-└── assets/icons/  # 28 SVG (rejilla 24×24, trazo 1.8) + marca + preview.png
+│   └── theme.rs   # paleta oscura, fuentes Inter y estilos de widgets
+├── assets/icons/  # 28 SVG (rejilla 24×24, trazo 1.8) + marca + preview.png
+├── assets/fonts/  # Inter Regular/Medium/SemiBold/Bold + licencia OFL
+└── screenshots/   # capturas del binario de CI con el set de iconos
 ```
 
 ## Pendiente / ideas
 
 - Validar en Fedora KDE/Xfce reales (y con escalado HiDPI / Wayland).
 - **Renderer:** el `Cargo.toml` activa `wgpu` + `tiny-skia` (fallback). Las
-  pruebas visuales iniciales se hicieron con `tiny-skia` en Xvfb (sin GPU); con
-  `wgpu` en Fedora real está pendiente de confirmar el resultado y añadir
-  capturas actualizadas de la interfaz con iconos.
+  capturas se tomaron en Xvfb (sin GPU); con `wgpu` sobre Mesa en Fedora real
+  está pendiente de confirmar el resultado.
 - Empaquetar en RPM/COPR (el crate usa ~200 dependencias; Fedora exige
   vendorizarlas con `rust2rpm` o usar COPR; alternativa: empaquetar el binario
   compilado).

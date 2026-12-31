@@ -1,9 +1,38 @@
 //! Tema oscuro de Fedorautil para iced: paleta fija (siempre modo oscuro,
 //! independiente del tema del sistema) y estilos de widgets.
 
+use iced::font::Weight;
 use iced::theme::Palette;
 use iced::widget::{button, container, text_input};
-use iced::{Border, Color, Shadow, Theme, Vector};
+use iced::{Border, Color, Font, Shadow, Theme, Vector};
+
+// Tipografía de interfaz: Inter (SIL Open Font License 1.1), incrustada en el
+// binario para que la GUI se vea igual en cualquier Fedora sin depender de las
+// fuentes del sistema. Los logs y los identificadores siguen en monoespaciada.
+pub const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+pub const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
+pub const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+pub const INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
+
+/// Texto normal de la interfaz (Inter Regular).
+pub fn body_font() -> Font {
+    Font::with_name("Inter")
+}
+
+/// Énfasis medio para etiquetas de botones (Inter Medium).
+pub fn medium_font() -> Font {
+    Font { weight: Weight::Medium, ..Font::with_name("Inter") }
+}
+
+/// Subtítulos y etiquetas destacadas (Inter SemiBold).
+pub fn semibold_font() -> Font {
+    Font { weight: Weight::Semibold, ..Font::with_name("Inter") }
+}
+
+/// Títulos y encabezados (Inter Bold).
+pub fn bold_font() -> Font {
+    Font { weight: Weight::Bold, ..Font::with_name("Inter") }
+}
 
 const fn rgb(hex: u32) -> Color {
     Color::from_rgb(
@@ -240,6 +269,19 @@ pub fn card(_theme: &Theme) -> container::Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuentes_inter_incrustadas() {
+        for font in [INTER_REGULAR, INTER_MEDIUM, INTER_SEMIBOLD, INTER_BOLD] {
+            assert!(font.len() > 100_000, "fuente Inter truncada");
+            // Cabecera sfnt de TrueType (Inter se distribuye como TTF).
+            assert_eq!(&font[..4], &[0x00, 0x01, 0x00, 0x00]);
+        }
+        assert_eq!(body_font(), Font::with_name("Inter"));
+        assert_eq!(bold_font().weight, Weight::Bold);
+        assert_eq!(medium_font().weight, Weight::Medium);
+        assert_eq!(semibold_font().weight, Weight::Semibold);
+    }
 
     #[test]
     fn la_paleta_es_oscura() {

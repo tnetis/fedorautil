@@ -1003,7 +1003,7 @@ impl App {
             let color = if enabled { theme::BG } else { theme::MUTED };
             right.push(
                 button(
-                    iced::widget::row![icons::icon(glyph, 15.0, color), text(label).size(14).color(color)]
+                    iced::widget::row![icons::icon(glyph, 15.0, color), text(label).size(14).color(color).font(theme::medium_font())]
                         .spacing(7)
                         .align_y(Vertical::Center),
                 )
@@ -1200,7 +1200,7 @@ impl App {
 // ------------------------------------------------------------------ helpers
 
 fn bold_font() -> Font {
-    Font { weight: Weight::Bold, ..Font::DEFAULT }
+    theme::bold_font()
 }
 
 fn app_haystack(app: &AppItem) -> String {
@@ -1766,7 +1766,7 @@ fn primary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> El
     let enabled = msg.is_some();
     let color = if enabled { theme::BG } else { theme::MUTED };
     button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
             .spacing(6)
             .align_y(Vertical::Center),
     )
@@ -1780,7 +1780,7 @@ fn secondary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> 
     let enabled = msg.is_some();
     let color = if enabled { theme::TEXT } else { theme::MUTED };
     button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
             .spacing(6)
             .align_y(Vertical::Center),
     )
@@ -1794,7 +1794,7 @@ fn action_button_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> 
     let enabled = msg.is_some();
     let color = if enabled { theme::TEXT } else { theme::MUTED };
     button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color)]
+        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
             .spacing(6)
             .align_y(Vertical::Center),
     )
@@ -2087,6 +2087,11 @@ pub fn run(url: Option<String>) -> iced::Result {
     iced::application("Fedorautil", App::update, App::view)
         .theme(App::theme)
         .subscription(App::subscription)
+        .default_font(theme::body_font())
+        .font(theme::INTER_REGULAR)
+        .font(theme::INTER_MEDIUM)
+        .font(theme::INTER_SEMIBOLD)
+        .font(theme::INTER_BOLD)
         .window(iced::window::Settings {
             size: iced::Size::new(1220.0, 800.0),
             min_size: Some(iced::Size::new(900.0, 600.0)),
