@@ -1958,8 +1958,7 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
         body = body.push(
             scrollable(steps)
                 .height(Length::Fixed(steps_h))
-                .width(Length::Fill)
-                .into(),
+                .width(Length::Fill),
         );
     }
     if ok && record.relogin {
