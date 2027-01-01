@@ -14,8 +14,8 @@ HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
 - **Ajustes**: tarjeta del sistema, presets con botón *Aplicar preset*,
   mantenimiento (actualizar DNF/Flatpak, limpiar el sistema, deshacer último
   cambio) e historial reciente.
-- **Confirmación**: antes de ejecutar se muestra el plan con pasos, chips de
-  riesgo/impacto/root, avisos y notas; `Esc` cancela.
+- **Confirmación**: antes de ejecutar se muestra el plan con pasos, metadatos
+  inline de riesgo/impacto/root, avisos y notas; `Esc` cancela.
 - **Ejecución en vivo**: diálogo de trabajo con el log por SSE (eventos
   `step_started`, `log`, `step_finished`, `finished`) y diálogo de resultado
   final con pasos OK/fallidos, avisos de reinicio/relogin y ruta del log.
@@ -56,14 +56,14 @@ texto o el color semántico (acierto, aviso, error, acento). El diseño sigue la
   (Ajustes), lupa (buscar), escudo/candado (root), triángulo (riesgo),
   monitor (escritorio), etc.
 - **Siempre con etiqueta**: los iconos acompañan a texto en botones, pestañas,
-  filas, chips y campos de detalle; los estados nunca dependen solo del icono o
-  del color (los chips llevan icono + palabra).
-- **Tamaño óptico según el soporte**: 11–14 px en chips y botones, 17–18 px en
-  pestañas y listas, 20–24 px en cabeceras de diálogo y 38–46 px para la marca.
-- **Estados por color y fondo**, sin duplicar iconos: pestaña activa con
-  píldora de acento, selección con `check-circle`, disponibles en gris y no
-  disponibles atenuados; la única pieza a color es la marca de la app (cuadrado
-  redondeado con degradado y la «F»).
+  filas, metadatos inline y campos de detalle; los estados nunca dependen solo
+  del icono o del color (cada estado lleva icono + palabra, sin píldoras).
+- **Tamaño óptico según el soporte**: 11–16 px en metadatos y botones, 16–18 px
+  en pestañas y listas, 20–40 px en cabeceras de diálogo y 36–40 px para la marca.
+- **Estados por color y superficie**, sin duplicar iconos: pestaña activa con
+  acento, selección con `check-circle`, disponibles en gris y no disponibles
+  atenuados; la única pieza a color es la marca de la app (cuadrado redondeado
+  con degradado y la «F»).
 - Las acciones del plan muestran un icono por tipo de paso (instalar, aplicar,
   revertir, actualizar DNF/Flatpak, limpiar) en una ficha de color suave; los
   avisos de root, sesión y reinicio usan candado, salida y encendido.

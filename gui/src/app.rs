@@ -472,7 +472,7 @@ impl App {
             match event.kind.as_str() {
                 "step_started" => {
                     *started += 1;
-                    *status = format!("Paso {}/{}: {}", *started, (*total).max(1), event.title);
+                    *status = format!("Paso {} de {}: {}", *started, (*total).max(1), event.title);
                     logs.push(LogLine { kind: LogKind::Step, text: format!("→ {}", event.title) });
                 }
                 "log" => {
@@ -637,7 +637,7 @@ impl App {
                 .padding([8, 12])
                 .width(Length::Fill)
                 .style(theme::banner(theme::WARN_SOFT, theme::WARN, theme::WARN));
-                content = content.push(container(banner).padding([10, 16]).width(Length::Fill));
+                content = content.push(container(banner).padding([12, 16]).width(Length::Fill));
             }
         }
         let body: Element<'_, Message> = match self.tab {
@@ -661,41 +661,41 @@ impl App {
         let reload_label = if self.reloading { "Recargando…" } else { "Recargar" };
         let reload_color = if reload_enabled { theme::TEXT } else { theme::MUTED };
         let header = iced::widget::row![
-            icons::app_mark(38.0),
+            icons::app_mark(36.0),
             column![
-                text("Fedorautil").size(20).color(theme::TEXT).font(bold_font()),
+                text("Fedorautil").size(18).color(theme::TEXT).font(bold_font()),
                 text(subtitle).size(12).color(theme::MUTED),
             ]
-            .spacing(1),
+            .spacing(2),
             horizontal_space(),
-            text(version).size(12).color(theme::MUTED),
-            button(icons::icon_label(Icon::Refresh, reload_label, 15.0, reload_color, 13.0))
-                .padding([7, 12])
+            text(version).size(12).color(theme::MUTED).font(Font::MONOSPACE),
+            button(icons::icon_label(Icon::Refresh, reload_label, 16.0, reload_color, 13.0))
+                .padding([8, 12])
                 .style(theme::secondary_button)
                 .on_press_maybe(reload_enabled.then_some(Message::ReloadPressed)),
         ]
         .spacing(12)
         .align_y(Vertical::Center)
-        .padding([10, 16])
+        .padding([12, 16])
         .width(Length::Fill);
         column![container(header).width(Length::Fill).style(theme::bar), divider()].into()
     }
 
     fn view_tabs(&self) -> Element<'_, Message> {
-        let mut tabs = iced::widget::row![].spacing(6).align_y(Vertical::Center).padding([8, 16]);
+        let mut tabs = iced::widget::row![].spacing(4).align_y(Vertical::Center).padding([8, 16]);
         for tab in Tab::ALL {
             let selected = self.tab == tab;
             let color = if selected { theme::ACCENT } else { theme::MUTED };
             let content = iced::widget::row![
-                icons::icon(tab.icon(), 17.0, color),
-                text(tab.label()).size(14).color(color).font(bold_font()),
+                icons::icon(tab.icon(), 16.0, color),
+                text(tab.label()).size(14).color(color).font(theme::medium_font()),
             ]
-            .spacing(7)
+            .spacing(8)
             .align_y(Vertical::Center);
             let press = if self.busy || selected { None } else { Some(Message::TabSelected(tab)) };
             tabs = tabs.push(
                 button(content)
-                    .padding([8, 13])
+                    .padding([8, 12])
                     .style(theme::tab_button(selected))
                     .on_press_maybe(press),
             );
@@ -768,11 +768,14 @@ impl App {
         };
         let search = text_input(placeholder, &self.search[idx])
             .on_input(move |value| Message::SearchChanged(idx, value))
-            .padding(9)
+            .padding(8)
             .size(14)
             .width(Length::Fill)
             .style(theme::input);
-        let count_label = text(format!("{shown} de {total}")).size(12).color(theme::MUTED);
+        let count_label = text(format!("{shown} de {total}"))
+            .size(12)
+            .color(theme::MUTED)
+            .font(Font::MONOSPACE);
         let toolbar = iced::widget::row![icons::icon(Icon::Search, 16.0, theme::MUTED), search, count_label]
             .spacing(8)
             .align_y(Vertical::Center)
@@ -782,7 +785,7 @@ impl App {
             container(
                 iced::widget::row![
                     icons::icon(Icon::Search, 16.0, theme::MUTED),
-                    text("Sin resultados.").size(13).color(theme::MUTED),
+                    text("Sin resultados").size(13).color(theme::MUTED),
                 ]
                 .spacing(8)
                 .align_y(Vertical::Center),
@@ -790,7 +793,7 @@ impl App {
             .padding(12)
             .into()
         } else {
-            scrollable(column(rows).spacing(6).width(Length::Fill)).height(Length::Fill).into()
+            scrollable(column(rows).spacing(4).width(Length::Fill)).height(Length::Fill).into()
         };
 
         let left = container(
@@ -799,21 +802,21 @@ impl App {
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
-        .padding(12)
+        .padding(16)
         .width(Length::FillPortion(3))
         .height(Length::Fill)
         .style(theme::panel);
 
         let details_element: Element<'_, Message> = details.unwrap_or_else(empty_details);
         let right = container(scrollable(container(details_element).padding(4).width(Length::Fill)).height(Length::Fill))
-            .padding(14)
+            .padding(16)
             .width(Length::FillPortion(2))
             .height(Length::Fill)
             .style(theme::panel);
 
         iced::widget::row![left, right]
-            .spacing(12)
-            .padding(14)
+            .spacing(16)
+            .padding(16)
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
@@ -829,7 +832,7 @@ impl App {
         let enabled = !self.busy && supported;
 
         // Sistema
-        let mut info = column![].spacing(6).width(Length::Fill);
+        let mut info = column![].spacing(8).width(Length::Fill);
         let info_rows: [(Icon, &str, String, Color); 8] = [
             (Icon::Info, "Versión", format!("Fedorautil {}", state.version), theme::TEXT),
             (Icon::Display, "Sistema", distro.os_name.clone(), theme::TEXT),
@@ -866,11 +869,14 @@ impl App {
         let system_card = card(Icon::Display, "Sistema", info.into());
 
         // Presets
-        let mut presets_col = column![].spacing(8).width(Length::Fill);
+        let mut presets_col = column![].spacing(12).width(Length::Fill);
         if state.presets.is_empty() {
-            presets_col = presets_col.push(text("No hay presets definidos.").size(13).color(theme::MUTED));
+            presets_col = presets_col.push(text("No hay presets definidos").size(13).color(theme::MUTED));
         }
-        for preset in &state.presets {
+        for (index, preset) in state.presets.iter().enumerate() {
+            if index > 0 {
+                presets_col = presets_col.push(divider());
+            }
             presets_col = presets_col.push(preset_box(preset, enabled));
         }
         let presets_card = card(Icon::Layers, "Presets", presets_col.into());
@@ -923,9 +929,9 @@ impl App {
         let maintenance_card = card(Icon::Sliders, "Mantenimiento", maint.into());
 
         // Historial
-        let mut history = column![].spacing(8).width(Length::Fill);
+        let mut history = column![].spacing(12).width(Length::Fill);
         if state.history.is_empty() {
-            history = history.push(text("Sin trabajos en el historial todavía.").size(13).color(theme::MUTED));
+            history = history.push(text("Sin trabajos en el historial").size(13).color(theme::MUTED));
         }
         for rec in state.history.iter().take(8) {
             let ok = rec.status == "ok";
@@ -960,9 +966,9 @@ impl App {
         let history_card = card(Icon::List, "Historial reciente", history.into());
 
         let content = column![system_card, presets_card, maintenance_card, history_card]
-            .spacing(12)
+            .spacing(16)
             .width(Length::Fill);
-        scrollable(container(content).padding(14).width(Length::Fill))
+        scrollable(container(content).padding(16).width(Length::Fill))
             .height(Length::Fill)
             .width(Length::Fill)
             .into()
@@ -981,9 +987,9 @@ impl App {
                 (Some(state), _) => state.tweaks.iter().filter(|t| t.section == "tweaks").count(),
                 _ => 0,
             };
-            format!("{} de {} marcados · un clic marca y muestra los detalles", self.selected[idx].len(), total)
+            format!("{} de {} seleccionados", self.selected[idx].len(), total)
         } else {
-            "Presets, mantenimiento e historial".to_string()
+            "Elige un preset, una acción de mantenimiento o deshaz el último cambio".to_string()
         };
         if !supported && self.state.is_some() {
             status = format!(
@@ -998,21 +1004,17 @@ impl App {
             right.push(action_button_icon(Icon::Undo, "Deshacer último cambio", msg));
         }
         if let Some(idx) = self.tab.browser_index() {
-            let count = self.selected[idx].len();
-            let enabled = count > 0 && supported && !self.busy;
-            let label = match idx {
-                0 => format!("Instalar seleccionados ({count})"),
-                _ => format!("Aplicar seleccionados ({count})"),
-            };
+            let enabled = !self.selected[idx].is_empty() && supported && !self.busy;
+            let label = if idx == 0 { "Instalar seleccionados" } else { "Aplicar seleccionados" };
             let glyph = if idx == 0 { Icon::Download } else { Icon::Check };
             let color = if enabled { theme::BG } else { theme::MUTED };
             right.push(
                 button(
-                    iced::widget::row![icons::icon(glyph, 15.0, color), text(label).size(14).color(color).font(theme::medium_font())]
-                        .spacing(7)
+                    iced::widget::row![icons::icon(glyph, 16.0, color), text(label).size(14).color(color).font(theme::medium_font())]
+                        .spacing(8)
                         .align_y(Vertical::Center),
                 )
-                .padding([8, 14])
+                .padding([8, 16])
                 .style(theme::primary_button)
                 .on_press_maybe(enabled.then_some(Message::ApplyPressed))
                 .into(),
@@ -1020,14 +1022,14 @@ impl App {
         }
 
         let mut bar = iced::widget::row![text(status).size(12).color(theme::MUTED).width(Length::Fill)]
-            .spacing(10)
+            .spacing(8)
             .align_y(Vertical::Center);
         for element in right {
             bar = bar.push(element);
         }
         column![
             divider(),
-            container(bar.padding([10, 16]).width(Length::Fill))
+            container(bar.padding([12, 16]).width(Length::Fill))
                 .width(Length::Fill)
                 .style(theme::bar),
         ]
@@ -1044,35 +1046,40 @@ impl App {
             Dialog::Confirm { action, plan, .. } => {
                 let pending = plan.steps.iter().filter(|s| !s.skip).count();
                 let skipped = plan.steps.len() - pending;
-                let subtitle = format!(
-                    "{} · {} paso(s) a ejecutar{}",
-                    action_label(action),
-                    pending,
-                    if skipped > 0 { format!(", {skipped} omitido(s)") } else { String::new() }
-                );
-                let mut body = column![].spacing(8).width(Length::Fill);
+                let steps_label = if pending == 1 {
+                    "1 paso a ejecutar".to_string()
+                } else {
+                    format!("{pending} pasos a ejecutar")
+                };
+                let omitted = if skipped > 0 {
+                    format!(" · {skipped} {}", if skipped == 1 { "omitido" } else { "omitidos" })
+                } else {
+                    String::new()
+                };
+                let subtitle = format!("{} · {}{}", action_label(action), steps_label, omitted);
+                let mut body = column![].spacing(12).width(Length::Fill);
                 for step in &plan.steps {
                     body = body.push(step_box(self.state.as_ref(), step));
                 }
                 if !plan.notes.is_empty() {
-                    let mut notes = column![].spacing(4).width(Length::Fill);
+                    let mut notes = column![].spacing(8).width(Length::Fill);
                     for note in &plan.notes {
                         notes = notes.push(
                             iced::widget::row![
-                                icons::icon(Icon::Info, 14.0, theme::MUTED),
+                                icons::icon(Icon::Info, 16.0, theme::MUTED),
                                 text(note.clone()).size(12).color(theme::MUTED).width(Length::Fill),
                             ]
-                            .spacing(6),
+                            .spacing(8),
                         );
                     }
                     body = body.push(notes);
                 }
                 if !plan.warnings.is_empty() {
-                    let mut warnings = column![].spacing(6).width(Length::Fill);
+                    let mut warnings = column![].spacing(8).width(Length::Fill);
                     for warning in &plan.warnings {
                         warnings = warnings.push(
                             iced::widget::row![
-                                icons::icon(Icon::Warning, 15.0, theme::WARN),
+                                icons::icon(Icon::Warning, 16.0, theme::WARN),
                                 text(warning.clone()).size(13).color(theme::WARN).width(Length::Fill),
                             ]
                             .spacing(8)
@@ -1081,7 +1088,7 @@ impl App {
                     }
                     body = body.push(
                         container(warnings)
-                            .padding(10)
+                            .padding(12)
                             .width(Length::Fill)
                             .style(theme::banner(theme::WARN_SOFT, theme::WARN, theme::WARN)),
                     );
@@ -1105,11 +1112,11 @@ impl App {
                     if plan.reboot {
                         notices.push((Icon::Power, "Al terminar tendrás que reiniciar el sistema."));
                     }
-                    let mut col = column![].spacing(6).width(Length::Fill);
+                    let mut col = column![].spacing(8).width(Length::Fill);
                     for (glyph, notice) in notices {
                         col = col.push(
                             iced::widget::row![
-                                icons::icon(glyph, 15.0, theme::ACCENT_STRONG),
+                                icons::icon(glyph, 16.0, theme::ACCENT_STRONG),
                                 text(notice).size(12).color(theme::ACCENT_STRONG).width(Length::Fill),
                             ]
                             .spacing(8)
@@ -1118,44 +1125,47 @@ impl App {
                     }
                     body = body.push(
                         container(col)
-                            .padding(10)
+                            .padding(12)
                             .width(Length::Fill)
                             .style(theme::banner(theme::ACCENT_SOFT, theme::ACCENT, theme::ACCENT_STRONG)),
                     );
                 }
+                let extra_h = if plan.notes.is_empty() { 0.0 } else { 32.0 }
+                    + if plan.warnings.is_empty() { 0.0 } else { 48.0 }
+                    + if pending > 0 { 60.0 } else { 0.0 };
+                let body_h = (plan.steps.len() as f32 * 72.0 + extra_h).clamp(96.0, 460.0);
                 let buttons = vec![
                     secondary_btn_icon(Icon::Close, "Cancelar", Some(Message::ConfirmCancel)),
                     primary_btn_icon(Icon::Check, "Aplicar", Some(Message::ConfirmAccept)),
                 ];
-                full_dialog(
+                compact_dialog(
                     Icon::List,
                     theme::ACCENT,
                     theme::ACCENT_SOFT,
                     "Confirmar plan".into(),
                     Some(subtitle),
-                    scrollable(body).height(Length::Fill).into(),
+                    scrollable(body).height(Length::Fixed(body_h)).into(),
                     buttons,
+                    840.0,
                 )
             }
             Dialog::Job { plan, action, status, started: _, total, logs, .. } => {
                 let _ = (plan, total);
-                let subtitle = format!("{} · {status}", action_label(action));
-                let mut log_col = column![].spacing(2).width(Length::Fill);
+                let mut log_col = column![].spacing(4).width(Length::Fill);
                 if logs.is_empty() {
                     log_col = log_col.push(
                         iced::widget::row![
-                            icons::icon(Icon::Play, 13.0, theme::LOG_CMD),
+                            icons::icon(Icon::Play, 16.0, theme::LOG_CMD),
                             text("Esperando salida del trabajo…")
                                 .size(12)
                                 .color(theme::LOG_CMD)
                                 .font(Font::MONOSPACE),
                         ]
-                        .spacing(6)
+                        .spacing(8)
                         .align_y(Vertical::Center),
                     );
                 }
-                // Más reciente arriba: así siempre se ve el progreso sin autoscroll.
-                for entry in logs.iter().rev() {
+                for entry in logs.iter() {
                     let color = match entry.kind {
                         LogKind::Step => theme::LOG_STEP,
                         LogKind::Ok => theme::LOG_OK,
@@ -1164,7 +1174,7 @@ impl App {
                         LogKind::Output => theme::LOG_TEXT,
                     };
                     let font = if matches!(entry.kind, LogKind::Step | LogKind::Err) {
-                        Font { weight: Weight::Bold, ..Font::MONOSPACE }
+                        Font { weight: Weight::Semibold, ..Font::MONOSPACE }
                     } else {
                         Font::MONOSPACE
                     };
@@ -1186,12 +1196,8 @@ impl App {
                     Icon::Play,
                     theme::ACCENT,
                     theme::ACCENT_SOFT,
-                    if logs.is_empty() {
-                        action_label(action).to_string()
-                    } else {
-                        format!("Ejecutando · {}", action_label(action))
-                    },
-                    Some(subtitle),
+                    action_label(action).to_string(),
+                    Some(status.clone()),
                     log_area.into(),
                     Vec::new(),
                 )
@@ -1205,7 +1211,11 @@ impl App {
 // ------------------------------------------------------------------ helpers
 
 fn bold_font() -> Font {
-    theme::bold_font()
+    theme::semibold_font()
+}
+
+fn plural(n: usize, singular: &str, plural: &str) -> String {
+    format!("{n} {}", if n == 1 { singular } else { plural })
 }
 
 fn app_haystack(app: &AppItem) -> String {
@@ -1320,13 +1330,14 @@ fn risk_badge<'a>(risk: &str) -> Element<'a, Message> {
     }
 }
 
-fn badge_with<'a>(glyph: Option<Icon>, label: impl Into<String>, bg: Color, fg: Color) -> Element<'a, Message> {
+/// Metadato inline (icono + texto en color semántico), sin píldora ni fondo.
+fn badge_with<'a>(glyph: Option<Icon>, label: impl Into<String>, _bg: Color, fg: Color) -> Element<'a, Message> {
     let mut content = iced::widget::row![].spacing(4).align_y(Vertical::Center);
     if let Some(glyph) = glyph {
-        content = content.push(icons::icon(glyph, 11.0, fg));
+        content = content.push(icons::icon(glyph, 12.0, fg));
     }
-    content = content.push(text(label.into()).size(11).color(fg));
-    container(content).padding([2, 8]).style(theme::badge(bg, fg)).into()
+    content = content.push(text(label.into()).size(12).color(fg));
+    content.into()
 }
 
 fn badge<'a>(label: impl Into<String>, bg: Color, fg: Color) -> Element<'a, Message> {
@@ -1372,14 +1383,14 @@ fn divider<'a>() -> Element<'a, Message> {
 fn empty_details<'a>() -> Element<'a, Message> {
     container(
         column![
-            icons::icon(Icon::Sidebar, 30.0, theme::MUTED),
-            text("Selecciona un elemento para ver sus detalles.").size(14).color(theme::MUTED),
+            icons::icon(Icon::Sidebar, 32.0, theme::MUTED),
+            text("Selecciona un elemento para ver sus detalles").size(14).color(theme::MUTED),
         ]
-        .spacing(10)
+        .spacing(12)
         .align_x(Horizontal::Center)
         .width(Length::Fill),
     )
-    .padding([36, 8])
+    .padding([32, 16])
     .width(Length::Fill)
     .into()
 }
@@ -1387,13 +1398,13 @@ fn empty_details<'a>() -> Element<'a, Message> {
 fn centered_message<'a>(title: &'a str, body: &'a str) -> Element<'a, Message> {
     container(
         column![
-            icons::app_mark(46.0),
+            icons::app_mark(40.0),
             text(title).size(20).color(theme::TEXT).font(bold_font()),
             container(text(body).size(14).color(theme::MUTED))
                 .width(Length::Fixed(520.0))
                 .align_x(Horizontal::Center),
         ]
-        .spacing(10)
+        .spacing(12)
         .align_x(Horizontal::Center),
     )
     .center(Length::Fill)
@@ -1402,8 +1413,8 @@ fn centered_message<'a>(title: &'a str, body: &'a str) -> Element<'a, Message> {
 
 fn field_row<'a>(glyph: Icon, label: &'a str, value: String, color: Color) -> Element<'a, Message> {
     iced::widget::row![
-        icons::icon(glyph, 15.0, theme::MUTED),
-        text(label).size(13).color(theme::MUTED).width(Length::Fixed(100.0)),
+        icons::icon(glyph, 16.0, theme::MUTED),
+        text(label).size(13).color(theme::MUTED).width(Length::Fixed(104.0)),
         text(value).size(13).color(color).width(Length::Fill),
     ]
     .spacing(8)
@@ -1415,8 +1426,8 @@ fn app_row<'a>(state: &'a StateResponse, app: &'a AppItem, selected: bool, highl
     let mut title_row = iced::widget::row![text(&app.name)
         .size(14)
         .color(if available { theme::TEXT } else { theme::MUTED })
-        .font(bold_font())]
-    .spacing(6)
+        .font(theme::medium_font())]
+    .spacing(8)
     .align_y(Vertical::Center);
     if app.installed {
         title_row = title_row.push(badge_icon(Icon::Check, "instalado", theme::OK_SOFT, theme::OK));
@@ -1443,12 +1454,12 @@ fn app_row<'a>(state: &'a StateResponse, app: &'a AppItem, selected: bool, highl
         mark,
         column![title_row, text(subtitle).size(12).color(theme::MUTED)].spacing(2).width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(12)
     .align_y(Vertical::Center)
     .width(Length::Fill);
     button(content)
         .width(Length::Fill)
-        .padding([8, 10])
+        .padding([8, 12])
         .style(theme::item_button(highlighted, available))
         .on_press_maybe(available.then(|| Message::ItemClicked(0, app.id.clone())))
         .into()
@@ -1465,8 +1476,8 @@ fn tweak_row<'a>(
     let mut title_row = iced::widget::row![text(&tweak.title)
         .size(14)
         .color(if available { theme::TEXT } else { theme::MUTED })
-        .font(bold_font())]
-    .spacing(6)
+        .font(theme::medium_font())]
+    .spacing(8)
     .align_y(Vertical::Center);
     if tweak.applied {
         title_row = title_row.push(badge_icon(Icon::Check, "aplicado", theme::OK_SOFT, theme::OK));
@@ -1498,12 +1509,12 @@ fn tweak_row<'a>(
         mark,
         column![title_row, text(subtitle).size(12).color(theme::MUTED)].spacing(2).width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(12)
     .align_y(Vertical::Center)
     .width(Length::Fill);
     button(content)
         .width(Length::Fill)
-        .padding([8, 10])
+        .padding([8, 12])
         .style(theme::item_button(highlighted, available))
         .on_press_maybe(available.then(|| Message::ItemClicked(idx, tweak.id.clone())))
         .into()
@@ -1529,7 +1540,7 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Me
             theme::TEXT,
         ),
     ]
-    .spacing(6)
+    .spacing(8)
     .width(Length::Fill);
     if let Some(err) = &app.detect_error {
         fields = fields.push(field_row(Icon::Warning, "Aviso", err.clone(), theme::WARN));
@@ -1544,7 +1555,7 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Me
         text(&app.summary).size(14).color(theme::TEXT).width(Length::Fill),
         fields,
     ]
-    .spacing(10)
+    .spacing(12)
     .width(Length::Fill)
     .into()
 }
@@ -1569,7 +1580,7 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
         field_row(Icon::Warning, "Riesgo", risk_label(&tweak.risk).to_string(), theme::TEXT),
         field_row(Icon::Wrench, "Toca", impact_text(state, &tweak.impact), theme::TEXT),
     ]
-    .spacing(6)
+    .spacing(8)
     .width(Length::Fill);
     if !tweak.desktops.is_empty() {
         let names = tweak.desktops.iter().map(|d| desktop_label(state, d)).collect::<Vec<_>>().join(" / ");
@@ -1617,7 +1628,7 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
         text(&tweak.summary).size(14).color(theme::TEXT).width(Length::Fill),
         fields,
     ]
-    .spacing(10)
+    .spacing(12)
     .width(Length::Fill);
     if !tweak.revertible && !tweak.revert_hint.is_empty() {
         details = details.push(
@@ -1625,7 +1636,7 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
                 icons::icon(Icon::Info, 14.0, theme::MUTED),
                 text(tweak.revert_hint.clone()).size(12).color(theme::MUTED).width(Length::Fill),
             ]
-            .spacing(6)
+            .spacing(8)
             .align_y(Vertical::Top),
         );
     }
@@ -1637,14 +1648,14 @@ fn card<'a>(glyph: Icon, title: &'a str, content: Element<'a, Message>) -> Eleme
         column![
             iced::widget::row![
                 icons::icon(glyph, 18.0, theme::ACCENT),
-                text(title).size(17).color(theme::TEXT).font(bold_font()),
+                text(title).size(16).color(theme::TEXT).font(bold_font()),
             ]
             .spacing(8)
             .align_y(Vertical::Center),
             divider(),
             content,
         ]
-        .spacing(10)
+        .spacing(12)
         .width(Length::Fill),
     )
     .padding(16)
@@ -1654,42 +1665,30 @@ fn card<'a>(glyph: Icon, title: &'a str, content: Element<'a, Message>) -> Eleme
 }
 
 fn preset_box<'a>(preset: &'a Preset, enabled: bool) -> Element<'a, Message> {
-    let action = primary_btn_icon(
+    let action = secondary_btn_icon(
         Icon::Play,
-        "Aplicar preset",
+        "Aplicar",
         enabled.then(|| Message::PresetApply(preset.id.clone())),
     );
-    let mut chips = iced::widget::row![
-        badge_icon(
-            Icon::Cube,
-            format!("{} app(s)", preset.apps.len()),
-            theme::PANEL_HOVER,
-            theme::TEXT,
-        ),
-        badge_icon(
-            Icon::Sliders,
-            format!("{} ajuste(s)", preset.tweak_ids.len()),
-            theme::PANEL_HOVER,
-            theme::TEXT,
-        ),
-        badge_icon(Icon::Tag, format!("id: {}", preset.id), theme::ACCENT_SOFT, theme::ACCENT),
-    ]
-    .spacing(6)
-    .align_y(Vertical::Center);
-    chips = chips.push(horizontal_space());
-    chips = chips.push(action);
-    container(
-        column![
-            iced::widget::row![text(&preset.name).size(15).color(theme::TEXT).font(bold_font())],
-            text(&preset.summary).size(13).color(theme::MUTED).width(Length::Fill),
-            chips,
+    let meta = format!(
+        "{} · {}",
+        plural(preset.apps.len(), "app", "apps"),
+        plural(preset.tweak_ids.len(), "ajuste", "ajustes")
+    );
+    column![
+        iced::widget::row![
+            text(&preset.name).size(15).color(theme::TEXT).font(bold_font()),
+            horizontal_space(),
+            action,
         ]
-        .spacing(6)
+        .spacing(12)
+        .align_y(Vertical::Center)
         .width(Length::Fill),
-    )
-    .padding(12)
+        text(&preset.summary).size(13).color(theme::MUTED).width(Length::Fill),
+        text(meta).size(12).color(theme::MUTED),
+    ]
+    .spacing(8)
     .width(Length::Fill)
-    .style(theme::card)
     .into()
 }
 
@@ -1713,12 +1712,12 @@ fn step_box<'a>(state: Option<&'a StateResponse>, step: &'a Step) -> Element<'a,
     } else {
         step_icon(&step.op)
     };
-    let tile = icon_tile(glyph, 15.0, 30.0, fg, bg, 8.0);
+    let tile = icon_tile(glyph, 16.0, 32.0, fg, bg, 8.0);
     let mut head = iced::widget::row![text(&step.title)
         .size(14)
         .color(if step.skip { theme::MUTED } else { theme::TEXT })
         .font(bold_font())]
-    .spacing(6)
+    .spacing(8)
     .align_y(Vertical::Center);
     if step.skip {
         head = head.push(badge(format!("omitido: {}", step.skip_reason), theme::PANEL, theme::MUTED));
@@ -1757,11 +1756,11 @@ fn step_box<'a>(state: Option<&'a StateResponse>, step: &'a Step) -> Element<'a,
     let style: fn(&iced::Theme) -> container::Style = if step.skip { theme::panel_alt } else { theme::card };
     container(
         iced::widget::row![tile, col]
-            .spacing(10)
+            .spacing(12)
             .align_y(Vertical::Top)
             .width(Length::Fill),
     )
-    .padding(10)
+    .padding(12)
     .width(Length::Fill)
     .style(style)
     .into()
@@ -1771,11 +1770,11 @@ fn primary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> El
     let enabled = msg.is_some();
     let color = if enabled { theme::BG } else { theme::MUTED };
     button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
-            .spacing(6)
+        iced::widget::row![icons::icon(glyph, 16.0, color), text(label).size(14).color(color).font(theme::medium_font())]
+            .spacing(8)
             .align_y(Vertical::Center),
     )
-    .padding([8, 14])
+    .padding([8, 16])
     .style(theme::primary_button)
     .on_press_maybe(msg)
     .into()
@@ -1785,22 +1784,8 @@ fn secondary_btn_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> 
     let enabled = msg.is_some();
     let color = if enabled { theme::TEXT } else { theme::MUTED };
     button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
-            .spacing(6)
-            .align_y(Vertical::Center),
-    )
-    .padding([8, 14])
-    .style(theme::secondary_button)
-    .on_press_maybe(msg)
-    .into()
-}
-
-fn action_button_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
-    let enabled = msg.is_some();
-    let color = if enabled { theme::TEXT } else { theme::MUTED };
-    button(
-        iced::widget::row![icons::icon(glyph, 14.0, color), text(label).size(13).color(color).font(theme::medium_font())]
-            .spacing(6)
+        iced::widget::row![icons::icon(glyph, 16.0, color), text(label).size(14).color(color).font(theme::medium_font())]
+            .spacing(8)
             .align_y(Vertical::Center),
     )
     .padding([8, 12])
@@ -1809,6 +1794,30 @@ fn action_button_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> 
     .into()
 }
 
+fn action_button_icon<'a>(glyph: Icon, label: &'a str, msg: Option<Message>) -> Element<'a, Message> {
+    secondary_btn_icon(glyph, label, msg)
+}
+
+fn dialog_head<'a>(
+    glyph: Icon,
+    icon_fg: Color,
+    icon_bg: Color,
+    title: String,
+    subtitle: Option<String>,
+) -> Element<'a, Message> {
+    let mut title_col =
+        column![text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill)].spacing(4);
+    if let Some(subtitle) = subtitle {
+        title_col = title_col.push(text(subtitle).size(13).color(theme::MUTED).width(Length::Fill));
+    }
+    iced::widget::row![icon_tile(glyph, 20.0, 40.0, icon_fg, icon_bg, 10.0), title_col]
+        .spacing(12)
+        .align_y(Vertical::Center)
+        .width(Length::Fill)
+        .into()
+}
+
+/// Diálogo de altura fija para el log en vivo (el cuerpo ocupa el resto).
 fn full_dialog<'a>(
     glyph: Icon,
     icon_fg: Color,
@@ -1818,27 +1827,47 @@ fn full_dialog<'a>(
     body: Element<'a, Message>,
     buttons: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let mut title_col = column![text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill)].spacing(2);
-    if let Some(subtitle) = subtitle {
-        title_col = title_col.push(text(subtitle).size(13).color(theme::MUTED).width(Length::Fill));
-    }
-    let head = iced::widget::row![icon_tile(glyph, 20.0, 38.0, icon_fg, icon_bg, 10.0), title_col]
-        .spacing(12)
-        .align_y(Vertical::Center)
-        .width(Length::Fill);
-    let footer = iced::widget::row(buttons).spacing(10).align_y(Vertical::Center);
+    let head = dialog_head(glyph, icon_fg, icon_bg, title, subtitle);
+    let footer = iced::widget::row(buttons).spacing(12).align_y(Vertical::Center);
     let inner = column![
         head,
         container(body).width(Length::Fill).height(Length::Fill),
         container(footer).width(Length::Fill).align_x(Horizontal::Right),
     ]
-    .spacing(12)
+    .spacing(16)
     .width(Length::Fill)
     .height(Length::Fill);
     let panel = container(inner)
         .padding(20)
         .width(Length::Fixed(880.0))
-        .height(Length::Fill)
+        .height(Length::Fixed(560.0))
+        .style(theme::dialog);
+    overlay_wrap(panel.into())
+}
+
+/// Diálogo compacto que se ajusta a su contenido.
+fn compact_dialog<'a>(
+    glyph: Icon,
+    icon_fg: Color,
+    icon_bg: Color,
+    title: String,
+    subtitle: Option<String>,
+    body: Element<'a, Message>,
+    buttons: Vec<Element<'a, Message>>,
+    width: f32,
+) -> Element<'a, Message> {
+    let head = dialog_head(glyph, icon_fg, icon_bg, title, subtitle);
+    let footer = iced::widget::row(buttons).spacing(12).align_y(Vertical::Center);
+    let inner = column![
+        head,
+        body,
+        container(footer).width(Length::Fill).align_x(Horizontal::Right),
+    ]
+    .spacing(16)
+    .width(Length::Fill);
+    let panel = container(inner)
+        .padding(20)
+        .width(Length::Fixed(width))
         .style(theme::dialog);
     overlay_wrap(panel.into())
 }
@@ -1857,33 +1886,21 @@ fn message_tone(title: &str) -> (Icon, Color, Color) {
 
 fn small_dialog<'a>(title: String, body: String) -> Element<'a, Message> {
     let (glyph, fg, bg) = message_tone(&title);
-    let head = iced::widget::row![
-        icon_tile(glyph, 20.0, 38.0, fg, bg, 10.0),
-        text(title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
-    ]
-    .spacing(12)
-    .align_y(Vertical::Center)
-    .width(Length::Fill);
-    let panel = container(
-        column![
-            head,
-            text(body).size(14).color(theme::MUTED).width(Length::Fill),
-            container(iced::widget::row![primary_btn_icon(Icon::Check, "Cerrar", Some(Message::DialogClose))])
-                .width(Length::Fill)
-                .align_x(Horizontal::Right),
-        ]
-        .spacing(14)
-        .width(Length::Fill),
+    compact_dialog(
+        glyph,
+        fg,
+        bg,
+        title,
+        None,
+        text(body).size(14).color(theme::MUTED).width(Length::Fill).into(),
+        vec![primary_btn_icon(Icon::Check, "Cerrar", Some(Message::DialogClose))],
+        560.0,
     )
-    .padding(20)
-    .width(Length::Fixed(620.0))
-    .style(theme::dialog);
-    overlay_wrap(panel.into())
 }
 
 fn overlay_wrap(panel: Element<'_, Message>) -> Element<'_, Message> {
     container(panel)
-        .padding(36)
+        .padding(32)
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(Horizontal::Center)
@@ -1894,40 +1911,57 @@ fn overlay_wrap(panel: Element<'_, Message>) -> Element<'_, Message> {
 fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     let ok = record.status == "ok";
     let mut body = column![].spacing(12).width(Length::Fill);
-    let headline = if ok {
-        format!("Completado con éxito · trabajo {}", record.job_id)
-    } else {
-        format!(
-            "Fallido: {} · trabajo {}",
-            record.error.clone().unwrap_or_else(|| "error desconocido".into()),
-            record.job_id
-        )
-    };
     body = body.push(
-        text(headline)
-            .size(15)
+        text(if ok { "Trabajo completado" } else { "Trabajo fallido" })
+            .size(16)
             .color(if ok { theme::OK } else { theme::DANGER })
             .font(bold_font())
             .width(Length::Fill),
     );
-    let mut steps = column![].spacing(6).width(Length::Fill);
-    for step in &record.steps {
-        let color = if step.ok { theme::OK } else { theme::DANGER };
-        let glyph = if step.ok { Icon::CheckCircle } else { Icon::XCircle };
-        let mut text_col = column![text(step.title.clone()).size(13).color(theme::TEXT).width(Length::Fill)].spacing(2);
-        if !step.ok {
-            if let Some(err) = &step.error {
-                text_col = text_col.push(text(err.clone()).size(12).color(theme::DANGER).width(Length::Fill));
-            }
-        }
-        steps = steps.push(
-            iced::widget::row![icons::icon(glyph, 16.0, color), text_col]
-                .spacing(8)
-                .align_y(Vertical::Top)
+    if !ok {
+        body = body.push(
+            text(record.error.clone().unwrap_or_else(|| "error desconocido".into()))
+                .size(13)
+                .color(theme::DANGER)
                 .width(Length::Fill),
         );
     }
-    body = body.push(steps);
+    body = body.push(
+        text(format!("Trabajo {}", record.job_id))
+            .size(12)
+            .color(theme::MUTED)
+            .font(Font::MONOSPACE)
+            .width(Length::Fill),
+    );
+    if record.steps.is_empty() {
+        body = body.push(text("Sin pasos registrados").size(13).color(theme::MUTED));
+    } else {
+        let mut steps = column![].spacing(8).width(Length::Fill);
+        for step in &record.steps {
+            let color = if step.ok { theme::OK } else { theme::DANGER };
+            let glyph = if step.ok { Icon::CheckCircle } else { Icon::XCircle };
+            let mut text_col =
+                column![text(step.title.clone()).size(13).color(theme::TEXT).width(Length::Fill)].spacing(2);
+            if !step.ok {
+                if let Some(err) = &step.error {
+                    text_col = text_col.push(text(err.clone()).size(12).color(theme::DANGER).width(Length::Fill));
+                }
+            }
+            steps = steps.push(
+                iced::widget::row![icons::icon(glyph, 16.0, color), text_col]
+                    .spacing(8)
+                    .align_y(Vertical::Top)
+                    .width(Length::Fill),
+            );
+        }
+        let steps_h = (record.steps.len() as f32 * 32.0).clamp(40.0, 280.0);
+        body = body.push(
+            scrollable(steps)
+                .height(Length::Fixed(steps_h))
+                .width(Length::Fill)
+                .into(),
+        );
+    }
     if ok && record.relogin {
         body = body.push(notice_box(
             Icon::Logout,
@@ -1949,7 +1983,7 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     if let Some(log) = &record.log_file {
         body = body.push(
             iced::widget::row![
-                icons::icon(Icon::List, 14.0, theme::MUTED),
+                icons::icon(Icon::List, 16.0, theme::MUTED),
                 text(format!("Log completo: {log}"))
                     .size(12)
                     .color(theme::MUTED)
@@ -1966,27 +2000,24 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     } else {
         (Icon::XCircle, theme::DANGER, theme::DANGER_SOFT)
     };
-    full_dialog(
-        glyph,
-        fg,
-        bg,
-        "Resultado".into(),
-        Some(format!("{} · {}", action_label(&record.action), record.ids.join(", "))),
-        scrollable(body).height(Length::Fill).into(),
-        buttons,
-    )
+    let subtitle = if record.ids.is_empty() {
+        action_label(&record.action).to_string()
+    } else {
+        format!("{} · {}", action_label(&record.action), record.ids.join(", "))
+    };
+    compact_dialog(glyph, fg, bg, "Resultado".into(), Some(subtitle), body.into(), buttons, 620.0)
 }
 
 fn notice_box<'a>(glyph: Icon, message: &'a str, bg: Color, border: Color, fg: Color) -> Element<'a, Message> {
     container(
         iced::widget::row![
-            icons::icon(glyph, 15.0, fg),
+            icons::icon(glyph, 16.0, fg),
             text(message).size(12).color(fg).width(Length::Fill),
         ]
         .spacing(8)
         .align_y(Vertical::Center),
     )
-    .padding(10)
+    .padding(12)
     .width(Length::Fill)
     .style(theme::banner(bg, border, fg))
     .into()
