@@ -51,9 +51,9 @@ pub const BORDER: Color = rgb(0x2a3544);
 pub const BORDER_STRONG: Color = rgb(0x3c4a5e);
 pub const TEXT: Color = rgb(0xe7edf5);
 pub const MUTED: Color = rgb(0x99a7ba);
-pub const ACCENT: Color = rgb(0x6fa8ff);
-pub const ACCENT_STRONG: Color = rgb(0x9cc3ff);
-pub const ACCENT_SOFT: Color = rgb(0x1b2c47);
+pub const ACCENT: Color = rgb(0xa78bfa);
+pub const ACCENT_STRONG: Color = rgb(0xc4b5fd);
+pub const ACCENT_SOFT: Color = rgb(0x2a2145);
 pub const OK: Color = rgb(0x5fd08f);
 pub const OK_SOFT: Color = rgb(0x14301f);
 pub const WARN: Color = rgb(0xf0c04f);
@@ -62,7 +62,7 @@ pub const DANGER: Color = rgb(0xff8178);
 pub const DANGER_SOFT: Color = rgb(0x3a1a17);
 pub const LOG_BG: Color = rgb(0x0c1118);
 pub const LOG_TEXT: Color = rgb(0xd6e0ec);
-pub const LOG_STEP: Color = rgb(0x8ec5ff);
+pub const LOG_STEP: Color = rgb(0xc4b5fd);
 pub const LOG_OK: Color = rgb(0x6fe0a0);
 pub const LOG_ERROR: Color = rgb(0xff8f86);
 pub const LOG_CMD: Color = rgb(0xaab7c8);
@@ -170,7 +170,7 @@ pub fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
     let (bg, fg) = match status {
         button::Status::Active => (ACCENT, BG),
         button::Status::Hovered => (ACCENT_STRONG, BG),
-        button::Status::Pressed => (rgb(0x4f8fe6), BG),
+        button::Status::Pressed => (rgb(0x8b74e8), BG),
         button::Status::Disabled => (PANEL_ALT, MUTED),
     };
     button::Style {
@@ -227,7 +227,7 @@ pub fn item_button(highlighted: bool, available: bool) -> impl Fn(&Theme, button
         let base_bg = if highlighted { ACCENT_SOFT } else { PANEL_ALT };
         let (bg, border) = match status {
             button::Status::Hovered | button::Status::Pressed => {
-                (if highlighted { rgb(0x21375a) } else { PANEL_HOVER }, if highlighted { ACCENT } else { BORDER_STRONG })
+                (if highlighted { rgb(0x3a2f63) } else { PANEL_HOVER }, if highlighted { ACCENT } else { BORDER_STRONG })
             }
             _ => (base_bg, if highlighted { ACCENT } else { BORDER }),
         };

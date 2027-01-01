@@ -20,7 +20,7 @@ HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
   `step_started`, `log`, `step_finished`, `finished`) y diálogo de resultado
   final con pasos OK/fallidos, avisos de reinicio/relogin y ruta del log.
 - **Modo oscuro**: paleta fija (#0f141b de fondo, paneles #171e28/#1c2431,
-  acento #6fa8ff, OK #5fd08f, aviso #f0c04f, error #ff8178).
+  acento iris #a78bfa, OK #5fd08f, aviso #f0c04f, error #ff8178).
 
 ## Capturas
 
