@@ -252,6 +252,16 @@ class ActionCliTests(CliTestBase):
         self.assertEqual(rc, cli.EXIT_USAGE)
         self.assertIn("Uso", err)
 
+    def test_web_and_history_reject_invalid_arguments(self):
+        rc, _, err = self.run_cli(["web", "--port=-1"])
+        self.assertEqual(rc, cli.EXIT_USAGE)
+        self.assertIn("puerto", err.lower())
+        rc, _, err = self.run_cli(["web", "--port=70000"])
+        self.assertEqual(rc, cli.EXIT_USAGE)
+        rc, _, err = self.run_cli(["history", "--limit=-1"])
+        self.assertEqual(rc, cli.EXIT_USAGE)
+        self.assertIn("--limit", err)
+
     def test_history_and_undo(self):
         rc, out, _ = self.run_cli(["history"])
         self.assertEqual(rc, 0)

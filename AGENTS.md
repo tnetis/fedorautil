@@ -92,7 +92,7 @@ fedorautil/                  # paquete Python
 ├── catalog/apps/*.toml      # apps; catalog/presets/*.toml
 ├── tui/{app.py,screens.py}  # Textual
 ├── web/server.py            # HTTP + SSE + auth; web/static/ sin build
-├── tests/                   # 172 tests unittest (fakes.py, support.py)
+├── tests/                   # 175 tests unittest (fakes.py, support.py)
 ├── docs/linutil.md          # análisis de Linutil y qué adoptar
 ├── gui/                     # GUI Rust + iced (ver gui/README.md)
 │   ├── src/{main,api,app,icons,theme}.rs
@@ -108,7 +108,7 @@ fedorautil/                  # paquete Python
 
 ```bash
 # Tests Python (local). Sin Textual se omiten los 13 de TUI.
-python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 172 OK con Textual
+python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 175 OK con Textual
 python3 -W error::RuntimeWarning -m unittest tests.test_tui          # requiere python3-textual
 node --check fedorautil/web/static/app.js             # sintaxis JS
 

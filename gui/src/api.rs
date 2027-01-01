@@ -376,6 +376,31 @@ impl Drop for Backend {
     }
 }
 
+/// Busca la raíz de un checkout de Fedorautil en el cwd o junto al ejecutable.
+/// No se usa `CARGO_MANIFEST_DIR`: en un binario descargado de CI apunta a la
+/// ruta del runner que lo compiló y no existe en la máquina del usuario.
+fn find_repo_root() -> Option<PathBuf> {
+    let mut starts: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        starts.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            starts.push(dir.to_path_buf());
+        }
+    }
+    for start in starts {
+        for dir in start.ancestors() {
+            if dir.join("pyproject.toml").is_file()
+                && dir.join("fedorautil").join("__main__.py").is_file()
+            {
+                return Some(dir.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
 fn backend_candidates() -> Vec<(String, Vec<String>, Option<PathBuf>)> {
     if let Ok(custom) = std::env::var("FEDORAUTIL_BACKEND") {
         let parts: Vec<String> = custom.split_whitespace().map(str::to_string).collect();
@@ -384,9 +409,7 @@ fn backend_candidates() -> Vec<(String, Vec<String>, Option<PathBuf>)> {
         }
     }
     let web_args = ["web", "--no-browser", "--port", "0", "--no-shutdown"];
-    // Para el checkout: `python3 -m fedorautil` desde la raíz del repositorio
-    // (el directorio padre de `gui/`).
-    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().map(PathBuf::from);
+    let repo_root = find_repo_root();
     vec![
         ("fedorautil".to_string(), web_args.iter().map(|s| s.to_string()).collect(), None),
         (

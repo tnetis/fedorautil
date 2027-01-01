@@ -135,9 +135,17 @@ class Context:
                 raise self._command_error(argv, returncode, tail)
             return completed
         except FileNotFoundError as exc:
-            raise CommandError(f"No se encontró el comando «{argv[0]}».") from exc
+            message = f"No se encontró el comando «{argv[0]}»."
+            if not check:
+                self.log(message)
+                return subprocess.CompletedProcess(argv, 127, "", message)
+            raise CommandError(message) from exc
         except PermissionError as exc:
-            raise CommandError(f"Sin permisos para ejecutar «{argv[0]}»: {exc}") from exc
+            message = f"Sin permisos para ejecutar «{argv[0]}»: {exc}"
+            if not check:
+                self.log(message)
+                return subprocess.CompletedProcess(argv, 126, "", message)
+            raise CommandError(message) from exc
 
     def query(
         self,

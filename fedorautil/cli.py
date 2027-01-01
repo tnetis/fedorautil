@@ -397,6 +397,9 @@ def cmd_doctor(runner: JobRunner, args: argparse.Namespace) -> int:
 
 
 def cmd_history(runner: JobRunner, args: argparse.Namespace) -> int:
+    if args.limit < 0:
+        _err("--limit debe ser un número mayor o igual que 0.")
+        return EXIT_USAGE
     records = runner.store.history(args.limit)
     if args.json:
         print(json.dumps(records, ensure_ascii=False, indent=2))
@@ -441,6 +444,9 @@ def cmd_preset(runner: JobRunner, args: argparse.Namespace) -> int:
 
 
 def cmd_web(runner: JobRunner, args: argparse.Namespace) -> int:
+    if not 0 <= args.port <= 65535:
+        _err("El puerto debe estar entre 0 y 65535.")
+        return EXIT_USAGE
     try:
         from .web.server import serve_web
     except ImportError as exc:  # pragma: no cover

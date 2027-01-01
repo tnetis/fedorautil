@@ -6,9 +6,10 @@
   --muted: #5c6b7e;
   --border: #d8dfe8;
   --border-strong: #b9c4d2;
-  --accent: #2f6fd0;
-  --accent-strong: #1f57ab;
-  --accent-soft: #e6effc;
+  --accent: #5b4bc4;
+  --accent-strong: #4536a3;
+  --accent-soft: #ece9fb;
+  --accent-ink: #ffffff;
   --ok: #17784a;
   --ok-soft: #e3f4ea;
   --warn: #8a5a00;
@@ -31,9 +32,10 @@
     --muted: #99a7ba;
     --border: #2a3544;
     --border-strong: #3c4a5e;
-    --accent: #6fa8ff;
-    --accent-strong: #9cc3ff;
-    --accent-soft: #1b2c47;
+    --accent: #a78bfa;
+    --accent-strong: #c4b5fd;
+    --accent-soft: #2a2145;
+    --accent-ink: #14101f;
     --ok: #5fd08f;
     --ok-soft: #14301f;
     --warn: #f0c04f;
@@ -87,7 +89,7 @@ p { margin: 0 0 0.5rem; }
   height: 2.25rem;
   border-radius: 0.6rem;
   background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 800;
   font-size: 1.15rem;
   flex: none;
@@ -269,8 +271,8 @@ p { margin: 0 0 0.5rem; }
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-ink); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
 .btn.ghost:hover:not(:disabled) { background: var(--chip); color: var(--text); border-color: transparent; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
@@ -333,7 +335,7 @@ dialog.dialog-wide { width: min(62rem, calc(100vw - 2rem)); height: min(42rem, c
   overflow-wrap: anywhere;
 }
 .log-line { min-height: 1.1em; }
-.log-step { color: #8ec5ff; font-weight: 700; margin-top: 0.45rem; }
+.log-step { color: #c4b5fd; font-weight: 700; margin-top: 0.45rem; }
 .log-ok { color: #6fe0a0; }
 .log-error { color: #ff8f86; font-weight: 700; }
 .log-cmd { color: #aab7c8; }

@@ -10,7 +10,7 @@ sobre el mismo motor y una GUI de escritorio:
 - **Web local**: `fedorautil web` sirve una interfaz en `127.0.0.1` y la abre en el navegador.
 - **CLI**: subcomandos con `--dry-run`, `--yes` y `--json` para scripting.
 
-> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (172 pruebas)
+> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (175 pruebas)
 > usando un sistema Fedora simulado. **Todavía no se ha ejecutado en un Fedora
 > real ni se ha construido el RPM**: esa es la siguiente validación pendiente
 > (ver *Roadmap* y *Pruebas*).
@@ -204,7 +204,7 @@ fedorautil/
 ├── web/server.py, web/static/ # servidor local y frontend sin build
 ├── gui/                       # GUI Rust + iced (modo oscuro, iconos SVG, fuente Inter), ver gui/README.md
 ├── AGENTS.md                  # guía para agentes/colaboradores y reglas de mantenimiento
-├── tests/                     # 172 pruebas (unittest, stdlib + Textual opcional)
+├── tests/                     # 175 pruebas (unittest, stdlib + Textual opcional)
 ├── docs/linutil.md            # revisión de Linutil y qué adoptar
 ├── packaging/                 # spec RPM, helper, .desktop
 └── pyproject.toml, Makefile
@@ -213,7 +213,7 @@ fedorautil/
 ## Pruebas
 
 ```bash
-python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 159 sin Textual (13 omitidas), 172 con Textual
+python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 162 sin Textual (13 omitidas), 175 con Textual
 make test-tui                                                        # solo TUI (requiere textual)
 node --check fedorautil/web/static/app.js                            # sintaxis del frontend
 ```

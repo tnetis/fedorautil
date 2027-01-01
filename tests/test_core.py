@@ -7,7 +7,7 @@ from fedorautil.core import inifile
 from fedorautil.core.catalog import load_catalog, validate_catalog
 from fedorautil.core.context import Context
 from fedorautil.core.distro import detect_distro, desktop_compatible
-from fedorautil.core.errors import CatalogError
+from fedorautil.core.errors import CatalogError, CommandError
 from fedorautil.core.state import Backup, StateStore, user_dirs
 from fedorautil.core.tweak import get_tweaks
 from tests.fakes import make_distro
@@ -245,7 +245,7 @@ class StateTests(unittest.TestCase):
             self.assertEqual(store.history(), [])
             store.append_record({"job_id": "a", "status": "ok"})
             with store.history_path.open("a", encoding="utf-8") as fh:
-                fh.write("{no es json\n\n")
+                fh.write("{no es json\n\"texto\"\n123\n\n")
             store.append_record({"job_id": "b", "status": "failed"})
             self.assertEqual([r["job_id"] for r in store.history()], ["b", "a"])
             self.assertEqual([r["job_id"] for r in store.history(limit=1)], ["b"])
@@ -258,6 +258,15 @@ class ContextTests(unittest.TestCase):
             res = ctx.query(["/bin/sh", "-c", "printf '\\377\\376ok'"])
             self.assertEqual(res.returncode, 0)
             self.assertIn("ok", res.stdout)
+
+    def test_check_false_devuelve_error_si_falta_el_comando(self):
+        with tempfile.TemporaryDirectory() as td:
+            ctx = Context(make_distro(), env={"PATH": "/usr/bin:/bin", "HOME": td}, home=td)
+            with self.assertRaises(CommandError):
+                ctx.run(["comando-que-no-existe-fau"])
+            res = ctx.run(["comando-que-no-existe-fau"], check=False)
+            self.assertEqual(res.returncode, 127)
+            self.assertIn("No se encontró", res.stderr)
 
     def test_write_text_es_atomico_y_conserva_modo_y_symlink(self):
         with tempfile.TemporaryDirectory() as td:

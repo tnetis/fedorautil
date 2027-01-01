@@ -490,6 +490,24 @@ class StateTests(RunnerTestBase):
         self.assertFalse(state["can_undo"])
         self.assertEqual(state["history"], [])
 
+    def test_build_state_can_undo_busca_en_todo_el_historial(self):
+        old = {
+            "job_id": "old", "status": "ok", "steps": [
+                {"op": OP_APP_INSTALL, "id": "firefox", "ok": True},
+            ],
+        }
+        self.store.append_record(old)
+        for i in range(60):
+            self.store.append_record({
+                "job_id": f"upd-{i}", "status": "ok", "steps": [
+                    {"op": OP_UPDATE_DNF, "id": "dnf", "ok": True},
+                ],
+            })
+        state = self.make_runner().build_state()
+        self.assertEqual(len(state["history"]), 10)
+        self.assertNotIn("old", [h["job_id"] for h in state["history"]])
+        self.assertTrue(state["can_undo"])
+
     def test_build_state_xfce_unsupported_skips_detection(self):
         distro = make_distro(desktop="xfce", supported=False)
         probe = FakeContext(distro, root=False, home=self.home)

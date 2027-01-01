@@ -135,9 +135,11 @@ class StateStore:
                     if not line:
                         continue
                     try:
-                        records.append(json.loads(line))
+                        item = json.loads(line)
                     except ValueError:
                         continue
+                    if isinstance(item, dict):
+                        records.append(item)
             except OSError:
                 return []
         records.reverse()

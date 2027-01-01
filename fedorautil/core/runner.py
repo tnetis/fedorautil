@@ -926,7 +926,7 @@ class JobRunner:
             "cleanup": dict(updates.CLEANUP_INFO),
             "impact_labels": IMPACT_LABELS,
             "history": history,
-            "can_undo": any(can_undo(r) for r in self.store.history(limit=50)),
+            "can_undo": any(can_undo(r) for r in self.store.history(limit=0)),
         }
 
     def state_light(self) -> dict[str, Any]:
