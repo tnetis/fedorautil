@@ -941,6 +941,7 @@ impl App {
         let search = text_input(placeholder, &self.search[idx])
             .id(iced::widget::text_input::Id::new("search"))
             .on_input(move |value| Message::SearchChanged(idx, value))
+            .on_submit(Message::Shortcut(Shortcut::Activate))
             .padding(8)
             .size(14)
             .width(Length::Fill)

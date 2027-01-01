@@ -48,7 +48,7 @@ ejecutado bajo Xvfb con el backend Fedorautil simulado.
 - `Enter`: marcar/desmarcar el elemento enfocado o confirmar/cerrar diálogos.
 - `Ctrl+Enter`: aplicar la selección actual.
 - `Ctrl+M`: alternar Catálogo / DNF confiable en Instalar.
-- `Ctrl+1`…`Ctrl+4`: cambiar de pestaña; `Ctrl+Z`: deshacer; `Esc`: cerrar diálogo.
+- `Ctrl+1`…`Ctrl+4`: cambiar de pestaña; `Ctrl+Z`: deshacer; `Esc`: salir de la búsqueda o cerrar diálogo.
 
 ## Iconos y estilo visual
 
