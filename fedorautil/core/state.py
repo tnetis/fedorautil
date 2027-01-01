@@ -52,7 +52,9 @@ class Backup:
         if self.manifest_path.exists():
             try:
                 data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
-                self.entries = dict(data.get("files", {}))
+                files = data.get("files", {}) if isinstance(data, dict) else {}
+                if isinstance(files, dict):
+                    self.entries = {str(k): str(v) for k, v in files.items() if isinstance(v, str)}
             except (OSError, ValueError):
                 self.entries = {}
 
@@ -143,6 +145,8 @@ class StateStore:
             except OSError:
                 return []
         records.reverse()
+        if limit is not None and limit < 0:
+            return []
         return records[:limit] if limit else records
 
 

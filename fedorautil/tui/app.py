@@ -229,7 +229,9 @@ class BrowserPane(Widget):
             str(item.get("category", "")),
             str(item.get("package", "")),
             str(item.get("source", "")),
+            str(item.get("dnf_package", "")),
             " ".join(item.get("requires", []) or []),
+            " ".join(item.get("dnf_requires", []) or []),
         ]
         return " ".join(parts).lower()
 
@@ -282,8 +284,9 @@ class BrowserPane(Widget):
             else:
                 status = "[yellow]no instalado[/yellow]"
             method = "DNF confiable" if self.install_source == "dnf" else "catálogo"
+            source_label = "dnf" if self.install_source == "dnf" else item["source"]
             lines = [
-                f"[bold]{escape(item['name'])}[/bold]  [dim]· {escape(category)} · {escape(item['source'])} · {escape(item['id'])}[/dim]",
+                f"[bold]{escape(item['name'])}[/bold]  [dim]· {escape(category)} · {escape(source_label)} · {escape(item['id'])}[/dim]",
                 escape(item["summary"]),
                 f"Estado: {status}  ·  Método: {escape(method)}  ·  Riesgo: {RISK_LABELS.get(item.get('risk', 'low'), 'bajo')}"
                 f"  ·  Toca: {escape(_impact_text(item.get('impact', ['packages'])))}",
@@ -292,8 +295,9 @@ class BrowserPane(Widget):
                 lines.append(f"[dim]DNF confiable: {escape(item['dnf_package'])}[/dim]")
             else:
                 lines.append("[dim]Solo disponible en Flatpak[/dim]")
-            if item.get("requires"):
-                lines.append(f"[dim]Requiere: {escape(', '.join(item['requires']))}[/dim]")
+            reqs = item.get("dnf_requires", []) if self.install_source == "dnf" else item.get("requires", [])
+            if reqs:
+                lines.append(f"[dim]Requiere: {escape(', '.join(reqs))}[/dim]")
             if item.get("detect_error"):
                 lines.append(f"[yellow]Aviso: {escape(item['detect_error'])}[/yellow]")
             return "\n".join(lines)

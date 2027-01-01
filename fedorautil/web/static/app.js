@@ -186,7 +186,9 @@
       item.category || "",
       item.package || "",
       item.source || "",
+      item.dnf_package || "",
       (item.requires || []).join(" "),
+      (item.dnf_requires || []).join(" "),
     ];
     return parts.join(" ").toLowerCase();
   }

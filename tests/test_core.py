@@ -252,6 +252,10 @@ class StateTests(unittest.TestCase):
             manifest = backup.manifest_path.read_text(encoding="utf-8")
             self.assertIn(str(origin), manifest)
             self.assertIsNone(backup.backup(tmp / "no-existe"))
+            corrupt = tmp / "data" / "backups" / "corrupto"
+            corrupt.mkdir(parents=True)
+            (corrupt / "manifest.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(Backup(tmp / "data", "corrupto").entries, {})
 
     def test_backup_rejects_unsafe_job_ids(self):
         with tempfile.TemporaryDirectory() as td:
@@ -271,6 +275,7 @@ class StateTests(unittest.TestCase):
             store.append_record({"job_id": "b", "status": "failed"})
             self.assertEqual([r["job_id"] for r in store.history()], ["b", "a"])
             self.assertEqual([r["job_id"] for r in store.history(limit=1)], ["b"])
+            self.assertEqual(store.history(limit=-1), [])
 
 
 class ContextTests(unittest.TestCase):

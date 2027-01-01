@@ -1441,14 +1441,16 @@ fn method_switch<'a>(current: &str) -> Element<'a, Message> {
 
 fn app_haystack(app: &AppItem) -> String {
     format!(
-        "{} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {}",
         app.id,
         app.name,
         app.summary,
         app.category,
         app.source,
         app.package,
-        app.requires.join(" ")
+        app.dnf_package,
+        app.requires.join(" "),
+        app.dnf_requires.join(" ")
     )
     .to_lowercase()
 }
