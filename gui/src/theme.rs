@@ -224,17 +224,19 @@ pub fn tab_button(selected: bool) -> impl Fn(&Theme, button::Status) -> button::
 /// Fila de la lista de apps/tweaks.
 pub fn item_button(highlighted: bool, available: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
-        let base_bg = if highlighted { ACCENT_SOFT } else { PANEL_ALT };
-        let (bg, border) = match status {
-            button::Status::Hovered | button::Status::Pressed => {
-                (if highlighted { rgb(0x3a2f63) } else { PANEL_HOVER }, if highlighted { ACCENT } else { BORDER_STRONG })
-            }
-            _ => (base_bg, if highlighted { ACCENT } else { BORDER }),
+        let (bg, border, width) = match status {
+            button::Status::Hovered | button::Status::Pressed => (
+                Some((if highlighted { rgb(0x3a2f63) } else { PANEL_HOVER }).into()),
+                if highlighted { ACCENT } else { BORDER_STRONG },
+                1.0,
+            ),
+            _ if highlighted => (Some(ACCENT_SOFT.into()), ACCENT, 1.0),
+            _ => (None, Color::TRANSPARENT, 0.0),
         };
         button::Style {
-            background: Some(bg.into()),
+            background: bg,
             text_color: if available { TEXT } else { MUTED },
-            border: rounded(border, 1.0, 8.0),
+            border: Border { color: border, width, radius: 8.0.into() },
             shadow: Shadow::default(),
         }
     }

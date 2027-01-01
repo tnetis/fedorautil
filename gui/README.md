@@ -41,6 +41,15 @@ ejecutado bajo Xvfb con el backend Fedorautil simulado.
 
 ![Resultado](screenshots/result.png)
 
+## Teclado
+
+- `/` o `Ctrl+F`: enfocar la búsqueda.
+- `↑` / `↓`: mover el foco de la lista (el detalle se actualiza).
+- `Enter`: marcar/desmarcar el elemento enfocado o confirmar/cerrar diálogos.
+- `Ctrl+Enter`: aplicar la selección actual.
+- `Ctrl+M`: alternar Catálogo / DNF confiable en Instalar.
+- `Ctrl+1`…`Ctrl+4`: cambiar de pestaña; `Ctrl+Z`: deshacer; `Esc`: cerrar diálogo.
+
 ## Iconos y estilo visual
 
 Set propio de 28 iconos SVG monocromos en `gui/assets/icons/`, incrustados en
@@ -186,7 +195,6 @@ gui/
 - Empaquetar en RPM/COPR (el crate usa ~200 dependencias; Fedora exige
   vendorizarlas con `rust2rpm` o usar COPR; alternativa: empaquetar el binario
   compilado).
-- Atajos de teclado (`/` para buscar, `Esc` ya cierra diálogos, navegación con
-  flechas), scroll automático del log, y persistencia del último backend.
+- Persistencia del último backend y lista virtualizada si el catálogo crece mucho.
 - Reemplazar el backend Python por un núcleo Rust si se quiere un binario único
   (ver la conversación de diseño: el contrato JSON ya está aislado en `api.rs`).

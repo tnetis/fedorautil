@@ -107,6 +107,18 @@ enum Phase {
     Failed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shortcut {
+    Search,
+    Up,
+    Down,
+    Activate,
+    Apply,
+    Method,
+    Undo,
+    Tab(usize),
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     Connected(Result<BackendInfo, String>),
@@ -121,6 +133,7 @@ pub enum Message {
     UndoPressed,
     PresetApply(String),
     Maintenance(String),
+    Shortcut(Shortcut),
     PlanReady {
         action: String,
         ids: Vec<String>,
@@ -287,16 +300,10 @@ impl App {
                 Task::none()
             }
             Message::InstallMethod(method) => {
-                if self.busy || (method != "auto" && method != "dnf") {
-                    return Task::none();
-                }
-                if self.install_source != method {
-                    self.install_source = method;
-                    self.prune_selections();
-                    self.notice = None;
-                }
+                self.set_install_method(&method);
                 Task::none()
             }
+            Message::Shortcut(shortcut) => self.handle_shortcut(shortcut),
             Message::ItemClicked(idx, id) => {
                 self.on_item_clicked(idx, &id);
                 Task::none()
@@ -377,7 +384,14 @@ impl App {
                     }
                 }
             }
-            Message::JobEvent(event) => self.on_job_event(event),
+            Message::JobEvent(event) => {
+                let event_task = self.on_job_event(event);
+                let snap: Task<Message> = iced::widget::scrollable::snap_to(
+                    iced::widget::scrollable::Id::new("job-log"),
+                    iced::widget::scrollable::RelativeOffset { x: 0.0, y: 1.0 },
+                );
+                Task::batch([event_task, snap])
+            }
             Message::JobStreamError(err) => {
                 self.busy = false;
                 self.dialog = Some(Dialog::Message {
@@ -403,6 +417,135 @@ impl App {
                         self.dialog = None;
                     }
                     _ => {}
+                }
+                Task::none()
+            }
+        }
+    }
+
+    fn set_install_method(&mut self, method: &str) {
+        if self.busy || (method != "auto" && method != "dnf") {
+            return;
+        }
+        if self.install_source != method {
+            self.install_source = method.to_string();
+            self.prune_selections();
+            self.notice = None;
+        }
+    }
+
+    fn toggle_install_method(&mut self) {
+        if self.busy || self.tab != Tab::Apps {
+            return;
+        }
+        let next = if self.install_source == "dnf" { "auto" } else { "dnf" };
+        self.set_install_method(next);
+    }
+
+    fn filtered_ids(&self, idx: usize) -> Vec<String> {
+        let query = self.search[idx].trim().to_lowercase();
+        let Some(state) = &self.state else {
+            return Vec::new();
+        };
+        match idx {
+            0 => state
+                .apps
+                .iter()
+                .filter(|app| matches_query(&query, &app_haystack(app)))
+                .map(|app| app.id.clone())
+                .collect(),
+            _ => {
+                let section = if idx == 1 { "features" } else { "tweaks" };
+                state
+                    .tweaks
+                    .iter()
+                    .filter(|tweak| {
+                        tweak.section == section && matches_query(&query, &tweak_haystack(tweak))
+                    })
+                    .map(|tweak| tweak.id.clone())
+                    .collect()
+            }
+        }
+    }
+
+    fn move_highlight(&mut self, delta: i32) {
+        let Some(idx) = self.tab.browser_index() else {
+            return;
+        };
+        let ids = self.filtered_ids(idx);
+        if ids.is_empty() {
+            return;
+        }
+        let current = self.highlight[idx]
+            .as_deref()
+            .and_then(|id| ids.iter().position(|candidate| candidate == id));
+        let next = match (current, delta >= 0) {
+            (Some(i), true) => (i + 1).min(ids.len() - 1),
+            (Some(i), false) => i.saturating_sub(1),
+            (None, true) => 0,
+            (None, false) => ids.len() - 1,
+        };
+        self.highlight[idx] = Some(ids[next].clone());
+        self.notice = None;
+    }
+
+    fn handle_shortcut(&mut self, shortcut: Shortcut) -> Task<Message> {
+        if self.dialog.is_some() {
+            let confirm = matches!(self.dialog, Some(Dialog::Confirm { .. }));
+            let closable = matches!(
+                self.dialog,
+                Some(Dialog::Result(_)) | Some(Dialog::Message { .. })
+            );
+            let activate = matches!(shortcut, Shortcut::Activate | Shortcut::Apply);
+            if activate && confirm {
+                return self.on_confirm_accept();
+            }
+            if activate && closable {
+                self.dialog = None;
+            }
+            return Task::none();
+        }
+        if self.busy {
+            return Task::none();
+        }
+        match shortcut {
+            Shortcut::Search => {
+                iced::widget::text_input::focus(iced::widget::text_input::Id::new("search"))
+            }
+            Shortcut::Up => {
+                self.move_highlight(-1);
+                Task::none()
+            }
+            Shortcut::Down => {
+                self.move_highlight(1);
+                Task::none()
+            }
+            Shortcut::Activate => {
+                if let Some(idx) = self.tab.browser_index() {
+                    let id = self.highlight[idx]
+                        .clone()
+                        .or_else(|| self.filtered_ids(idx).into_iter().next());
+                    if let Some(id) = id {
+                        self.on_item_clicked(idx, &id);
+                    }
+                }
+                Task::none()
+            }
+            Shortcut::Apply => self.on_apply_pressed(),
+            Shortcut::Method => {
+                self.toggle_install_method();
+                Task::none()
+            }
+            Shortcut::Undo => {
+                if self.state.as_ref().map(|s| s.can_undo).unwrap_or(false) {
+                    return self.start_plan_request("undo", Vec::new(), "auto".into());
+                }
+                Task::none()
+            }
+            Shortcut::Tab(index) => {
+                if let Some(tab) = Tab::ALL.get(index).copied() {
+                    self.tab = tab;
+                    self.notice = None;
                 }
                 Task::none()
             }
@@ -580,10 +723,7 @@ impl App {
 
     // ---------------------------------------------------------- suscripciones
     pub fn subscription(&self) -> Subscription<Message> {
-        let mut subs: Vec<Subscription<Message>> = Vec::new();
-        if self.dialog.is_some() {
-            subs.push(keyboard::on_key_press(escape_key));
-        }
+        let mut subs: Vec<Subscription<Message>> = vec![keyboard::on_key_press(shortcut_key)];
         if let (Some(Dialog::Job { job_id: Some(job_id), .. }), Some(backend)) = (&self.dialog, &self.backend) {
             subs.push(job_subscription(
                 backend.base.clone(),
@@ -679,7 +819,7 @@ impl App {
 
     fn view_header(&self) -> Element<'_, Message> {
         let subtitle = match &self.state {
-            Some(state) => format!("{} · {}", state.distro.os_name, state.distro.desktop_label),
+            Some(state) => format!("{}, {}", state.distro.os_name, state.distro.desktop_label),
             None => "Conectando con el motor…".to_string(),
         };
         let version = self.state.as_ref().map(|s| format!("v{}", s.version)).unwrap_or_default();
@@ -799,6 +939,7 @@ impl App {
             _ => "Buscar tweaks…",
         };
         let search = text_input(placeholder, &self.search[idx])
+            .id(iced::widget::text_input::Id::new("search"))
             .on_input(move |value| Message::SearchChanged(idx, value))
             .padding(8)
             .size(14)
@@ -976,14 +1117,14 @@ impl App {
             let mut entry = column![
                 iced::widget::row![
                     mark,
-                    text(format!("{} · {}", action_label(&rec.action), ids))
+                    text(format!("{}: {}", action_label(&rec.action), ids))
                         .size(13)
                         .color(theme::TEXT)
                         .width(Length::Fill),
                 ]
                 .spacing(8)
                 .align_y(Vertical::Center),
-                text(format!("{} · {}", rec.ts, rec.job_id))
+                text(format!("{} ({})", rec.ts, rec.job_id))
                     .size(11)
                     .color(theme::MUTED)
                     .font(Font::MONOSPACE),
@@ -1021,14 +1162,18 @@ impl App {
             };
             let method = if idx == 0 {
                 if self.install_source == "dnf" {
-                    "DNF confiable (Fedora/RPM Fusion) · "
+                    "DNF confiable: "
                 } else {
-                    "Catálogo · "
+                    "Catálogo: "
                 }
             } else {
                 ""
             };
-            format!("{method}{} de {} seleccionados", self.selected[idx].len(), total)
+            format!(
+                "{method}{} de {} seleccionados (/: buscar, Ctrl+Enter: aplicar)",
+                self.selected[idx].len(),
+                total
+            )
         } else {
             "Elige un preset, una acción de mantenimiento o deshaz el último cambio".to_string()
         };
@@ -1101,11 +1246,11 @@ impl App {
                     format!("{pending} pasos a ejecutar")
                 };
                 let omitted = if skipped > 0 {
-                    format!(" · {skipped} {}", if skipped == 1 { "omitido" } else { "omitidos" })
+                    format!(", {skipped} {}", if skipped == 1 { "omitido" } else { "omitidos" })
                 } else {
                     String::new()
                 };
-                let subtitle = format!("{} · {}{}", action_label(action), steps_label, omitted);
+                let subtitle = format!("{}: {}{}", action_label(action), steps_label, omitted);
                 let mut body = column![].spacing(12).width(Length::Fill);
                 for step in &plan.steps {
                     body = body.push(step_box(self.state.as_ref(), step));
@@ -1182,7 +1327,7 @@ impl App {
                 let extra_h = if plan.notes.is_empty() { 0.0 } else { 32.0 }
                     + if plan.warnings.is_empty() { 0.0 } else { 48.0 }
                     + if pending > 0 { 60.0 } else { 0.0 };
-                let body_h = (plan.steps.len() as f32 * 72.0 + extra_h).clamp(96.0, 460.0);
+                let body_h = (plan.steps.len() as f32 * 72.0 + extra_h).clamp(96.0, 360.0);
                 let buttons = vec![
                     secondary_btn_icon(Icon::Close, "Cancelar", Some(Message::ConfirmCancel)),
                     primary_btn_icon(Icon::Check, "Aplicar", Some(Message::ConfirmAccept)),
@@ -1195,7 +1340,7 @@ impl App {
                     Some(subtitle),
                     scrollable(body).height(Length::Fixed(body_h)).into(),
                     buttons,
-                    840.0,
+                    820.0,
                 )
             }
             Dialog::Job { plan, action, status, started: _, total, logs, .. } => {
@@ -1236,7 +1381,9 @@ impl App {
                     );
                 }
                 let log_area = container(
-                    scrollable(container(log_col).padding(12).width(Length::Fill)).height(Length::Fill),
+                    scrollable(container(log_col).padding(12).width(Length::Fill))
+                        .id(iced::widget::scrollable::Id::new("job-log"))
+                        .height(Length::Fill),
                 )
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -1327,9 +1474,10 @@ pub fn matches_query(query: &str, haystack_lower: &str) -> bool {
 }
 
 fn effective_highlight<'a>(current: Option<&str>, ids: impl Iterator<Item = &'a str> + Clone) -> Option<&'a str> {
-    let current = current?;
-    if let Some(found) = ids.clone().find(|id| *id == current) {
-        return Some(found);
+    if let Some(current) = current {
+        if let Some(found) = ids.clone().find(|id| *id == current) {
+            return Some(found);
+        }
     }
     ids.into_iter().next()
 }
@@ -1360,7 +1508,7 @@ pub fn noop_text(plan: &Plan) -> String {
     let mut lines = vec!["El sistema ya está en el estado deseado.".to_string()];
     for step in &plan.steps {
         if step.skip {
-            lines.push(format!("· {} — {}", step.title, step.skip_reason));
+            lines.push(format!("- {}: {}", step.title, step.skip_reason));
         }
     }
     lines.join("\n")
@@ -1532,7 +1680,7 @@ fn app_row<'a>(
         },
     );
     let source_label = if method == "dnf" && app.dnf_ok { "DNF confiable" } else { app.source.as_str() };
-    let subtitle = format!("{} · {}", category_label(state, &app.category), source_label);
+    let subtitle = format!("{} ({})", category_label(state, &app.category), source_label);
     let content = iced::widget::row![
         mark,
         column![title_row, text(subtitle).size(12).color(theme::MUTED)].spacing(2).width(Length::Fill),
@@ -1587,7 +1735,7 @@ fn tweak_row<'a>(
         },
     );
     let kind = if idx == 1 { "feature" } else { "tweak" };
-    let subtitle = format!("{} · {}", tweak.category, kind);
+    let subtitle = format!("{} ({})", tweak.category, kind);
     let content = iced::widget::row![
         mark,
         column![title_row, text(subtitle).size(12).color(theme::MUTED)].spacing(2).width(Length::Fill),
@@ -1662,7 +1810,7 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem, method: &str) -> 
     }
     column![
         text(&app.name).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
-        text(format!("{} · {} · {}", app.id, source_label, package_name))
+        text(format!("{} / {} / {}", app.id, source_label, package_name))
             .size(12)
             .color(theme::MUTED)
             .font(Font::MONOSPACE)
@@ -1735,7 +1883,7 @@ fn tweak_details<'a>(state: &'a StateResponse, tweak: &'a TweakItem, idx: usize)
     let kind = if idx == 1 { "feature" } else { "tweak" };
     let mut details = column![
         text(&tweak.title).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
-        text(format!("{} · {} · {}", tweak.id, tweak.category, kind))
+        text(format!("{} / {} / {}", tweak.id, tweak.category, kind))
             .size(12)
             .color(theme::MUTED)
             .font(Font::MONOSPACE)
@@ -1786,7 +1934,7 @@ fn preset_box<'a>(preset: &'a Preset, enabled: bool) -> Element<'a, Message> {
         enabled.then(|| Message::PresetApply(preset.id.clone())),
     );
     let meta = format!(
-        "{} · {}",
+        "{}, {}",
         plural(preset.apps.len(), "app", "apps"),
         plural(preset.tweak_ids.len(), "ajuste", "ajustes")
     );
@@ -1822,12 +1970,12 @@ fn step_icon(op: &str) -> (Icon, Color, Color) {
 }
 
 fn step_box<'a>(state: Option<&'a StateResponse>, step: &'a Step) -> Element<'a, Message> {
-    let (glyph, fg, bg) = if step.skip {
+    let (glyph, fg, _bg) = if step.skip {
         (Icon::Minus, theme::MUTED, theme::PANEL_ALT)
     } else {
         step_icon(&step.op)
     };
-    let tile = icon_tile(glyph, 16.0, 32.0, fg, bg, 8.0);
+    let tile = icons::icon(glyph, 18.0, fg);
     let mut head = iced::widget::row![text(&step.title)
         .size(14)
         .color(if step.skip { theme::MUTED } else { theme::TEXT })
@@ -1954,8 +2102,8 @@ fn full_dialog<'a>(
     .height(Length::Fill);
     let panel = container(inner)
         .padding(20)
-        .width(Length::Fixed(880.0))
-        .height(Length::Fixed(560.0))
+        .width(Length::Fixed(820.0))
+        .height(Length::Fixed(480.0))
         .style(theme::dialog);
     overlay_wrap(panel.into())
 }
@@ -2117,7 +2265,7 @@ fn view_result<'a>(record: &'a JobRecord) -> Element<'a, Message> {
     let subtitle = if record.ids.is_empty() {
         action_label(&record.action).to_string()
     } else {
-        format!("{} · {}", action_label(&record.action), record.ids.join(", "))
+        format!("{}: {}", action_label(&record.action), record.ids.join(", "))
     };
     compact_dialog(glyph, fg, bg, "Resultado".into(), Some(subtitle), body.into(), buttons, 620.0)
 }
@@ -2208,9 +2356,40 @@ fn task_start_job(
     )
 }
 
-fn escape_key(key: Key, _modifiers: keyboard::Modifiers) -> Option<Message> {
+fn shortcut_key(key: Key, modifiers: keyboard::Modifiers) -> Option<Message> {
+    let ctrl = modifiers.control();
     match key {
         Key::Named(keyboard::key::Named::Escape) => Some(Message::Escape),
+        Key::Named(keyboard::key::Named::ArrowUp) if !ctrl => Some(Message::Shortcut(Shortcut::Up)),
+        Key::Named(keyboard::key::Named::ArrowDown) if !ctrl => Some(Message::Shortcut(Shortcut::Down)),
+        Key::Named(keyboard::key::Named::Enter) if ctrl => Some(Message::Shortcut(Shortcut::Apply)),
+        Key::Named(keyboard::key::Named::Enter) => Some(Message::Shortcut(Shortcut::Activate)),
+        Key::Character(c) => {
+            let s = c.to_string();
+            if ctrl {
+                if s.eq_ignore_ascii_case("m") {
+                    Some(Message::Shortcut(Shortcut::Method))
+                } else if s.eq_ignore_ascii_case("z") {
+                    Some(Message::Shortcut(Shortcut::Undo))
+                } else if s.eq_ignore_ascii_case("f") {
+                    Some(Message::Shortcut(Shortcut::Search))
+                } else if s == "1" {
+                    Some(Message::Shortcut(Shortcut::Tab(0)))
+                } else if s == "2" {
+                    Some(Message::Shortcut(Shortcut::Tab(1)))
+                } else if s == "3" {
+                    Some(Message::Shortcut(Shortcut::Tab(2)))
+                } else if s == "4" {
+                    Some(Message::Shortcut(Shortcut::Tab(3)))
+                } else {
+                    None
+                }
+            } else if s == "/" {
+                Some(Message::Shortcut(Shortcut::Search))
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -2302,8 +2481,8 @@ mod tests {
         ]);
         let message = noop_text(&plan);
         assert!(message.contains("estado deseado"));
-        assert!(message.contains("Flathub — Ya está aplicado"));
-        assert!(message.contains("Instalar Firefox — Ya está instalado"));
+        assert!(message.contains("Flathub: Ya está aplicado"));
+        assert!(message.contains("Instalar Firefox: Ya está instalado"));
     }
 
     #[test]
@@ -2332,7 +2511,7 @@ mod tests {
         let ids = ["a", "b", "c"];
         assert_eq!(effective_highlight(Some("b"), ids.into_iter()), Some("b"));
         assert_eq!(effective_highlight(Some("zzz"), ids.into_iter()), Some("a"));
-        assert_eq!(effective_highlight(None, ids.into_iter()), None);
+        assert_eq!(effective_highlight(None, ids.into_iter()), Some("a"));
         assert_eq!(effective_highlight(Some("a"), [].into_iter()), None);
     }
 }
