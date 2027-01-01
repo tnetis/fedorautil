@@ -174,6 +174,7 @@ class BrowserPane(Widget):
     def __init__(self, kind: str, **kwargs: Any):
         super().__init__(**kwargs)
         self.kind = kind
+        self.install_source = "auto"
         self._items: list[dict[str, Any]] = []
         self._filtered: list[dict[str, Any]] = []
         self._query = ""
@@ -232,15 +233,31 @@ class BrowserPane(Widget):
         ]
         return " ".join(parts).lower()
 
+    def _app_available(self, item: dict[str, Any]) -> bool:
+        if not item.get("desktop_ok", True):
+            return False
+        if self.install_source == "dnf" and not item.get("dnf_ok"):
+            return False
+        return True
+
     def _option_label(self, item: dict[str, Any]) -> tuple[str, bool]:
         if self.kind == "apps":
             category = CATEGORY_LABELS.get(item["category"], item["category"])
             parts = [item["name"], category]
-            if item.get("installed"):
-                parts.append("✓ instalado")
-            if not item.get("desktop_ok", True):
-                parts.append("no disponible aquí")
-            return " · ".join(parts), bool(item.get("desktop_ok", True))
+            available = self._app_available(item)
+            installed = (
+                item.get("installed_dnf")
+                if self.install_source == "dnf"
+                else item.get("installed")
+            )
+            if installed:
+                parts.append("✓ instalado (DNF)" if self.install_source == "dnf" else "✓ instalado")
+            if not available:
+                if not item.get("desktop_ok", True):
+                    parts.append("no disponible aquí")
+                else:
+                    parts.append("sin DNF confiable")
+            return " · ".join(parts), available
         parts = [item["title"], item["category"]]
         if item.get("applied"):
             parts.append("✓ aplicado")
@@ -253,16 +270,28 @@ class BrowserPane(Widget):
             category = CATEGORY_LABELS.get(item["category"], item["category"])
             if not item.get("desktop_ok", True):
                 status = "[red]no disponible en este escritorio[/red]"
+            elif self.install_source == "dnf":
+                if not item.get("dnf_ok"):
+                    status = "[red]sin paquete DNF confiable[/red]"
+                elif item.get("installed_dnf"):
+                    status = "[green]instalado (DNF)[/green]"
+                else:
+                    status = "[yellow]no instalado (DNF)[/yellow]"
             elif item.get("installed"):
                 status = "[green]instalado[/green]"
             else:
                 status = "[yellow]no instalado[/yellow]"
+            method = "DNF confiable" if self.install_source == "dnf" else "catálogo"
             lines = [
                 f"[bold]{escape(item['name'])}[/bold]  [dim]· {escape(category)} · {escape(item['source'])} · {escape(item['id'])}[/dim]",
                 escape(item["summary"]),
-                f"Estado: {status}  ·  Riesgo: {RISK_LABELS.get(item.get('risk', 'low'), 'bajo')}"
+                f"Estado: {status}  ·  Método: {escape(method)}  ·  Riesgo: {RISK_LABELS.get(item.get('risk', 'low'), 'bajo')}"
                 f"  ·  Toca: {escape(_impact_text(item.get('impact', ['packages'])))}",
             ]
+            if item.get("dnf_package"):
+                lines.append(f"[dim]DNF confiable: {escape(item['dnf_package'])}[/dim]")
+            else:
+                lines.append("[dim]Solo disponible en Flatpak[/dim]")
             if item.get("requires"):
                 lines.append(f"[dim]Requiere: {escape(', '.join(item['requires']))}[/dim]")
             if item.get("detect_error"):
@@ -483,6 +512,7 @@ class FedorautilApp(App):
         Binding("a", "apply_selected", "Aplicar"),
         Binding("/", "focus_search", "Buscar"),
         Binding("u", "undo", "Deshacer"),
+        Binding("m", "toggle_install_method", "Método DNF"),
         Binding("t", "cycle_theme", "Tema"),
         Binding("q", "quit", "Salir"),
         Binding("1", "show_tab('tab-apps')", "Instalar", show=False),
@@ -499,6 +529,7 @@ class FedorautilApp(App):
         self._busy = False
         self._pending_plan = None
         self._pending_tab_focus: str | None = None
+        self.install_source = "auto"
 
     # ------------------------------------------------------------- composición
     def compose(self) -> ComposeResult:
@@ -547,7 +578,9 @@ class FedorautilApp(App):
         apps = state["apps"]
         features = [t for t in state["tweaks"] if t["section"] == "features"]
         tweaks = [t for t in state["tweaks"] if t["section"] == "tweaks"]
-        self.query_one("#pane-apps", BrowserPane).set_items(apps, clear_selection=True)
+        apps_pane = self.query_one("#pane-apps", BrowserPane)
+        apps_pane.install_source = self.install_source
+        apps_pane.set_items(apps, clear_selection=True)
         self.query_one("#pane-features", BrowserPane).set_items(features, clear_selection=True)
         self.query_one("#pane-tweaks", BrowserPane).set_items(tweaks, clear_selection=True)
         self.query_one("#pane-settings", SettingsPane).update_state(state, self.runner)
@@ -592,11 +625,15 @@ class FedorautilApp(App):
         if not state["distro"]["supported"]:
             self._set_status(f"Sistema no soportado: {state['distro']['reason']}")
             return
-        base = "Espacio: marcar · a: aplicar · /: buscar · u: deshacer · 1-4: pestañas · t: tema · q: salir"
+        base = "Espacio: marcar · a: aplicar · /: buscar · u: deshacer · m: DNF · 1-4: pestañas · t: tema · q: salir"
         kind = self._active_kind()
         if kind in ("apps", "features", "tweaks"):
             count = len(self.query_one(f"#pane-{kind}", BrowserPane).selected_values())
-            self._set_status(f"{count} marcado(s) · {base}")
+            if kind == "apps":
+                method = "DNF confiable" if self.install_source == "dnf" else "catálogo"
+                self._set_status(f"Método: {method} · {count} marcado(s) · {base}")
+            else:
+                self._set_status(f"{count} marcado(s) · {base}")
         else:
             self._set_status(base)
 
@@ -708,7 +745,21 @@ class FedorautilApp(App):
             self.notify("No has marcado nada. Usa Espacio para marcar elementos.", severity="warning")
             return
         action = ACTION_INSTALL if kind == "apps" else ACTION_APPLY
-        self.request_plan(action, values)
+        self.request_plan(action, values, source=self.install_source if kind == "apps" else "auto")
+
+    def action_toggle_install_method(self) -> None:
+        if self._modal_open() or self._busy:
+            return
+        if self._active_kind() != "apps":
+            return
+        self.install_source = "dnf" if self.install_source == "auto" else "auto"
+        pane = self.query_one("#pane-apps", BrowserPane)
+        pane.clear_selection()
+        pane.install_source = self.install_source
+        pane._rebuild()
+        self.update_status()
+        label = "DNF confiable (Fedora/RPM Fusion)" if self.install_source == "dnf" else "catálogo (Flatpak/DNF)"
+        self.notify(f"Método de instalación: {label}")
 
     def action_undo(self) -> None:
         if self._modal_open() or self._busy:
@@ -735,7 +786,7 @@ class FedorautilApp(App):
             self.action_undo()
 
     # ------------------------------------------------------------- planificación
-    def request_plan(self, action: str, ids: list[str]) -> None:
+    def request_plan(self, action: str, ids: list[str], *, source: str = "auto") -> None:
         if self._busy or self._modal_open():
             return
         if not self.runner.distro.supported:
@@ -747,7 +798,7 @@ class FedorautilApp(App):
 
         def work() -> None:
             try:
-                plan = runner.build_plan(action, ids)
+                plan = runner.build_plan(action, ids, source=source)
             except Exception as exc:  # noqa: BLE001
                 self.call_from_thread(self._plan_failed, str(exc) or exc.__class__.__name__)
                 return

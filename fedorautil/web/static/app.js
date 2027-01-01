@@ -29,6 +29,7 @@
   const app = {
     data: null,
     activeTab: "apps",
+    installSource: "auto",
     search: { apps: "", features: "", tweaks: "" },
     selected: { apps: new Set(), features: new Set(), tweaks: new Set() },
     highlight: { apps: null, features: null, tweaks: null },
@@ -121,8 +122,60 @@
     return app.data.tweaks.filter((t) => t.section === section);
   }
 
+  function appMethodAvailable(item) {
+    return app.installSource !== "dnf" || Boolean(item.dnf_ok);
+  }
+
+  function appIsInstalled(item) {
+    return app.installSource === "dnf" ? Boolean(item.installed_dnf) : Boolean(item.installed);
+  }
+
   function itemAvailable(kind, item) {
-    return kind === "apps" ? item.desktop_ok !== false : item.available !== false;
+    if (kind === "apps") return item.desktop_ok !== false && appMethodAvailable(item);
+    return item.available !== false;
+  }
+
+  function syncMethodSwitch() {
+    for (const btn of els.main.querySelectorAll(".method-btn")) {
+      const active = btn.dataset.method === app.installSource;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+  }
+
+  function setInstallSource(value) {
+    if (value !== "auto" && value !== "dnf") return;
+    if (app.installSource === value) return;
+    app.installSource = value;
+    for (const kind of BROWSER_KINDS) {
+      if (kind !== "apps") continue;
+      const valid = new Set(allItems(kind).filter((item) => itemAvailable(kind, item)).map((item) => item.id));
+      for (const id of [...app.selected.apps]) {
+        if (!valid.has(id)) app.selected.apps.delete(id);
+      }
+    }
+    syncMethodSwitch();
+    if (app.data) renderList("apps");
+    updateActionBar();
+  }
+
+  function buildMethodSwitch() {
+    const wrap = el("div", {
+      class: "method-switch",
+      role: "group",
+      "aria-label": "Método de instalación",
+    });
+    for (const [value, label] of [["auto", "Catálogo"], ["dnf", "DNF confiable"]]) {
+      const btn = el("button", {
+        class: "method-btn",
+        type: "button",
+        text: label,
+        "data-method": value,
+      });
+      btn.addEventListener("click", () => setInstallSource(value));
+      wrap.append(btn);
+    }
+    return wrap;
   }
 
   function haystack(kind, item) {
@@ -269,6 +322,7 @@
       });
       const count = el("span", { class: "muted small", id: `count-${kind}` });
 
+      const methodRow = kind === "apps" ? el("div", { class: "method-row" }, buildMethodSwitch()) : null;
       const panel = el(
         "section",
         {
@@ -284,6 +338,7 @@
           el(
             "div",
             { class: "list-col" },
+            methodRow,
             el("div", { class: "toolbar" }, input, count),
             list
           ),
@@ -398,8 +453,14 @@
       const labels = (app.data && app.data.labels) || { categories: {}, desktops: {} };
       const category = (labels.categories && labels.categories[item.category]) || item.category;
       subParts.push(category, item.source);
-      if (item.installed) titleRow.append(chip("✓ instalado", "ok"));
-      if (!available) titleRow.append(chip("no disponible aquí", "warn"));
+      if (app.installSource === "dnf" && item.dnf_ok) subParts.push("DNF confiable");
+      if (appIsInstalled(item)) {
+        titleRow.append(chip(app.installSource === "dnf" ? "✓ instalado (DNF)" : "✓ instalado", "ok"));
+      }
+      if (!available) {
+        if (item.desktop_ok === false) titleRow.append(chip("no disponible aquí", "warn"));
+        else titleRow.append(chip("sin DNF confiable", "warn"));
+      }
     } else {
       subParts.push(item.category, kind === "features" ? "feature" : "tweak");
       if (item.applied) titleRow.append(chip("✓ aplicado", "ok"));
@@ -468,17 +529,28 @@
 
     if (kind === "apps") {
       const category = (labels.categories && labels.categories[item.category]) || item.category;
+      const installed = appIsInstalled(item);
+      let estado;
+      if (item.desktop_ok === false) estado = "No disponible en este escritorio";
+      else if (app.installSource === "dnf" && !item.dnf_ok) estado = "Sin paquete DNF confiable";
+      else if (installed) estado = app.installSource === "dnf" ? "Instalado (DNF)" : "Instalado";
+      else estado = app.installSource === "dnf" ? "No instalado (DNF)" : "No instalado";
+      const packageName = app.installSource === "dnf" && item.dnf_ok ? item.dnf_package : item.package;
       panel.details.append(
         el("h3", { text: item.name }),
-        el("div", { class: "id", text: `${item.id} · ${item.source} · ${item.package}` }),
+        el("div", { class: "id", text: `${item.id} · ${app.installSource === "dnf" ? "dnf" : item.source} · ${packageName}` }),
         el("p", { class: "summary", text: item.summary })
       );
-      addRow("Estado", item.desktop_ok === false ? "No disponible en este escritorio" : item.installed ? "Instalado" : "No instalado");
+      addRow("Estado", estado);
+      addRow("Método", app.installSource === "dnf" ? "DNF confiable (Fedora/RPM Fusion)" : "Catálogo");
       addRow("Categoría", category);
       addRow("Riesgo", RISK_LABELS[item.risk] || item.risk || "bajo");
       const impact = (item.impact || ["packages"]).map((i) => (impactLabels[i] || i).toLowerCase()).join(", ");
       addRow("Toca", impact);
-      addRow("Requiere", (item.requires || []).join(", ") || "—");
+      const reqs = app.installSource === "dnf" ? (item.dnf_requires || []) : (item.requires || []);
+      addRow("Requiere", reqs.join(", ") || "—");
+      if (item.dnf_ok) addRow("Paquete DNF", item.dnf_package);
+      else addRow("DNF", "No disponible (solo Flatpak)");
       if (item.detect_error) addRow("Aviso", item.detect_error);
     } else {
       panel.details.append(
@@ -646,11 +718,14 @@
       const total = allItems(kind).length;
       els.applyBtn.hidden = false;
       els.applyBtn.textContent = kind === "apps"
-        ? `Instalar seleccionados (${count})`
-        : `Aplicar seleccionados (${count})`;
+        ? (app.installSource === "dnf" ? "Instalar con DNF" : "Instalar seleccionados")
+        : "Aplicar seleccionados";
       els.applyBtn.disabled = app.busy || !supported || count === 0;
+      const method = kind === "apps"
+        ? (app.installSource === "dnf" ? "DNF confiable (Fedora/RPM Fusion) · " : "Catálogo · ")
+        : "";
       els.status.textContent = supported
-        ? `${count} de ${total} marcados · clic en una fila para ver detalles`
+        ? `${method}${count} de ${total} seleccionados`
         : `Sistema no soportado: ${data ? data.distro.reason : "cargando…"}`;
     } else {
       els.applyBtn.hidden = true;
@@ -666,11 +741,12 @@
       const data = await api("/api/state");
       app.data = data;
       for (const kind of BROWSER_KINDS) {
-        const valid = new Set(allItems(kind).map((item) => item.id));
+        const valid = new Set(allItems(kind).filter((item) => itemAvailable(kind, item)).map((item) => item.id));
         for (const id of [...app.selected[kind]]) {
           if (!valid.has(id)) app.selected[kind].delete(id);
         }
       }
+      syncMethodSwitch();
       rebuildHaystacks();
       renderHeader();
       renderBanner();
@@ -694,7 +770,7 @@
     return lines.join("\n");
   }
 
-  async function startFlow(action, ids) {
+  async function startFlow(action, ids, source = "auto") {
     if (app.busy) return;
     if (!app.data || !app.data.distro.supported) {
       openMessage("Sistema no soportado", (app.data && app.data.distro.reason) || "Sistema no soportado.");
@@ -703,7 +779,7 @@
     app.busy = true;
     updateActionBar();
     try {
-      const plan = await api("/api/plan", { method: "POST", body: { action, ids } });
+      const plan = await api("/api/plan", { method: "POST", body: { action, ids, source } });
       const pending = plan.steps.filter((step) => !step.skip).length;
       if (!pending) {
         app.busy = false;
@@ -779,7 +855,7 @@
       for (const notice of notices) body.append(el("div", { class: "plan-notice", text: notice }));
     }
 
-    app.pendingFlow = { action: plan.action, ids: plan.ids };
+    app.pendingFlow = { action: plan.action, ids: plan.ids, source: plan.source || "auto" };
     els.confirmAccept.disabled = false;
     els.confirmAccept.focus();
     openDialog(els.confirmDialog);
@@ -794,12 +870,12 @@
 
   async function acceptFlow() {
     if (!app.pendingFlow) return;
-    const { action, ids } = app.pendingFlow;
+    const { action, ids, source } = app.pendingFlow;
     app.pendingFlow = null;
     els.confirmAccept.disabled = true;
     closeDialog(els.confirmDialog);
     try {
-      const res = await api("/api/jobs", { method: "POST", body: { action, ids } });
+      const res = await api("/api/jobs", { method: "POST", body: { action, ids, source } });
       if (res.noop) {
         app.busy = false;
         updateActionBar();
@@ -949,7 +1025,7 @@
         showToast("Marca al menos un elemento primero.");
         return;
       }
-      startFlow(kind === "apps" ? "install" : "apply", ids);
+      startFlow(kind === "apps" ? "install" : "apply", ids, kind === "apps" ? app.installSource : "auto");
     });
 
     els.undoBtn.addEventListener("click", () => startFlow("undo", []));
@@ -1027,6 +1103,7 @@
 
     buildTabs();
     buildPanels();
+    syncMethodSwitch();
     bindGlobalEvents();
     openPresence();
     loadState();

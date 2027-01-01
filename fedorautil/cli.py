@@ -28,8 +28,6 @@ from .core.models import (
     ACTION_UNDO,
     ACTION_UPDATE,
     DESKTOP_LABELS,
-    OP_APP_INSTALL,
-    OP_APP_REMOVE,
     OP_TWEAK_APPLY,
     OP_TWEAK_REVERT,
     Plan,
@@ -160,7 +158,7 @@ def print_plan(plan: Plan, *, verbose: bool = False) -> None:
             flags.append("reiniciar")
         flag_text = C.dim(f" [{', '.join(flags)}]") if flags else ""
         print(f"  {i}. {step.title}{flag_text}")
-        if step.detail and (step.op in (OP_APP_INSTALL, OP_APP_REMOVE) or step.op.startswith("update.")):
+        if step.detail and (step.op.startswith("app.") or step.op.startswith("update.")):
             print("     " + C.dim(step.detail))
         elif verbose and step.detail:
             print("     " + C.dim(step.detail))
@@ -205,9 +203,16 @@ def _finish_record(record: dict[str, Any], *, json_mode: bool) -> int:
     return EXIT_FAIL
 
 
-def _run_action(runner: JobRunner, action: str, ids: Sequence[str], args: argparse.Namespace) -> int:
+def _run_action(
+    runner: JobRunner,
+    action: str,
+    ids: Sequence[str],
+    args: argparse.Namespace,
+    *,
+    source: str | None = None,
+) -> int:
     try:
-        plan = runner.build_plan(action, ids)
+        plan = runner.build_plan(action, ids, source=source)
     except UnsupportedSystem as exc:
         _err(str(exc))
         return EXIT_UNSUPPORTED
@@ -510,9 +515,21 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", parents=[common], help="Comprueba los requisitos del sistema.")
 
     install = sub.add_parser("install", parents=[common], help="Instala aplicaciones del catálogo.")
+    install.add_argument(
+        "--source",
+        choices=["auto", "dnf"],
+        default="auto",
+        help="Método: auto (origen del catálogo) o dnf (solo paquetes de Fedora/RPM Fusion).",
+    )
     install.add_argument("ids", nargs="+", metavar="APP")
 
     remove = sub.add_parser("remove", parents=[common], help="Desinstala aplicaciones del catálogo.")
+    remove.add_argument(
+        "--source",
+        choices=["auto", "dnf"],
+        default="auto",
+        help="Método con el que se instaló la app (auto o dnf).",
+    )
     remove.add_argument("ids", nargs="+", metavar="APP")
 
     apply = sub.add_parser("apply", parents=[common], help="Aplica tweaks o features (incluye dependencias).")
@@ -589,9 +606,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if command == "cleanup":
             return _run_action(runner, ACTION_CLEANUP, [], args)
         if command == "install":
-            return _run_action(runner, ACTION_INSTALL, args.ids, args)
+            return _run_action(runner, ACTION_INSTALL, args.ids, args, source=args.source)
         if command == "remove":
-            return _run_action(runner, ACTION_REMOVE, args.ids, args)
+            return _run_action(runner, ACTION_REMOVE, args.ids, args, source=args.source)
         if command == "apply":
             return _run_action(runner, ACTION_APPLY, args.ids, args)
         if command == "revert":

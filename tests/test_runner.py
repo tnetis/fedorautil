@@ -14,7 +14,9 @@ from fedorautil.core.models import (
     ACTION_UNDO,
     ACTION_UPDATE,
     OP_APP_INSTALL,
+    OP_APP_INSTALL_DNF,
     OP_APP_REMOVE,
+    OP_APP_REMOVE_DNF,
     OP_CLEANUP,
     OP_TWEAK_APPLY,
     OP_TWEAK_REVERT,
@@ -69,6 +71,33 @@ class PlanningTests(RunnerTestBase):
         self.assertTrue(plan.needs_root)
         self.assertIn("flatpak", plan.steps[1].detail)
         self.assertEqual(plan.steps[0].impact, ("packages", "repos"))
+
+    def test_install_dnf_usa_paquete_confiable(self):
+        plan = self.make_runner().build_plan("install", ["firefox"], source="dnf")
+        self.assertEqual(plan.source, "dnf")
+        self.assertEqual(self.ids(plan), ["firefox"])
+        self.assertEqual(plan.steps[0].op, OP_APP_INSTALL_DNF)
+        self.assertEqual(plan.steps[0].title, "Instalar Firefox (DNF)")
+        self.assertIn("dnf5 install -y firefox", plan.steps[0].detail)
+        self.assertNotIn("flatpak", plan.steps[0].detail)
+
+    def test_install_dnf_vlc_pide_rpmfusion_free(self):
+        plan = self.make_runner().build_plan("install", ["vlc"], source="dnf")
+        self.assertEqual(self.ids(plan), ["feature.rpmfusion-free", "vlc"])
+        self.assertEqual([s.op for s in plan.steps], [OP_TWEAK_APPLY, OP_APP_INSTALL_DNF])
+        self.assertEqual(plan.steps[1].requires, ("feature.rpmfusion-free",))
+        self.assertIn("dnf5 install -y vlc", plan.steps[1].detail)
+
+    def test_install_dnf_rechaza_app_sin_paquete_confiable(self):
+        with self.assertRaises(PlanError) as cm:
+            self.make_runner().build_plan("install", ["discord"], source="dnf")
+        self.assertIn("no tiene paquete DNF confiable", str(cm.exception))
+
+    def test_metodo_desconocido_o_fuera_de_instalar(self):
+        with self.assertRaises(PlanError):
+            self.make_runner().build_plan("install", ["firefox"], source="snap")
+        with self.assertRaises(PlanError):
+            self.make_runner().build_plan("cleanup", [], source="dnf")
 
     def test_install_steam_pulls_nonfree(self):
         plan = self.make_runner().build_plan("install", ["steam"])
@@ -375,6 +404,14 @@ class ExecutionTests(RunnerTestBase):
         self.assertEqual(self.launches[0]["frontend"], "tui")
         self.assertFalse(self.launches[0]["interactive"])
 
+    def test_execute_dnf_manda_op_dnf(self):
+        runner = self.make_runner()
+        plan = runner.build_plan("install", ["firefox"], source="dnf")
+        record = self.execute(runner, plan)
+        self.assertEqual(record["status"], "ok", record.get("error"))
+        self.assertEqual(self.launches[-1]["payload"]["steps"], [{"op": OP_APP_INSTALL_DNF, "id": "firefox"}])
+        self.assertEqual(record["steps"][0]["op"], OP_APP_INSTALL_DNF)
+
     def test_root_batch_exige_todos_los_step_finished(self):
         self.launch_override = (0, "pkexec", [json.dumps({"type": "done", "ok": True, "error": None})])
         runner = self.make_runner()
@@ -465,6 +502,18 @@ class UndoTests(RunnerTestBase):
             self.make_runner().build_plan("undo", ["nope"])
         self.assertIn("No se encontró", str(cm.exception))
 
+    def test_undo_app_instalada_con_dnf_la_desinstala_por_dnf(self):
+        probe = FakeContext(self.distro, root=False, home=self.home, rpms=("firefox",))
+        self.store.append_record(self._record("dnf1", [
+            {"op": OP_APP_INSTALL_DNF, "id": "firefox", "ok": True},
+        ]))
+        plan = self.make_runner(probe=probe).build_plan("undo", [])
+        self.assertEqual(self.ids(plan), ["firefox"])
+        step = plan.steps[0]
+        self.assertEqual(step.op, OP_APP_REMOVE_DNF)
+        self.assertEqual(step.title, "Desinstalar Firefox (DNF)")
+        self.assertIn("dnf5 remove -y firefox", step.detail)
+
 
 class StateTests(RunnerTestBase):
     def test_build_state_kde(self):
@@ -474,7 +523,12 @@ class StateTests(RunnerTestBase):
         self.assertEqual(state["distro"]["desktop"], "kde")
         apps = {a["id"]: a for a in state["apps"]}
         self.assertTrue(apps["firefox"]["installed"])
+        self.assertEqual(apps["firefox"]["dnf_package"], "firefox")
+        self.assertTrue(apps["firefox"]["dnf_ok"])
+        self.assertFalse(apps["firefox"]["installed_dnf"])
         self.assertTrue(apps["git"]["installed"])
+        self.assertTrue(apps["git"]["dnf_ok"])
+        self.assertFalse(apps["discord"]["dnf_ok"])
         self.assertFalse(apps["vlc"]["installed"])
         self.assertEqual(apps["firefox"]["impact"], ["packages"])
         tweaks = {t["id"]: t for t in state["tweaks"]}

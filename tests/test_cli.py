@@ -118,6 +118,20 @@ class ActionCliTests(CliTestBase):
         self.assertEqual([s["id"] for s in plan["steps"]], ["feature.flathub", "firefox"])
         self.assertTrue(plan["needs_root"])
 
+    def test_install_dnf_confiable(self):
+        rc, out, err = self.run_cli(["install", "firefox", "--source", "dnf", "--dry-run"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Instalar Firefox (DNF)", out)
+        self.assertIn("dnf5 install -y firefox", out)
+        self.assertNotIn("flatpak", out)
+        rc, out, _ = self.run_cli(["install", "firefox", "--source", "dnf", "--dry-run", "--json"])
+        plan = json.loads(out)
+        self.assertEqual(plan["source"], "dnf")
+        self.assertEqual(plan["steps"][0]["op"], "app.install.dnf")
+        rc, _, err = self.run_cli(["install", "discord", "--source", "dnf", "--dry-run"])
+        self.assertEqual(rc, cli.EXIT_USAGE)
+        self.assertIn("DNF confiable", err)
+
     def test_install_without_yes_in_non_interactive_fails(self):
         rc, out, err = self.run_cli(["install", "firefox"])
         self.assertEqual(rc, cli.EXIT_USAGE)

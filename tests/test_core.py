@@ -140,6 +140,10 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("feature.rpmfusion-nonfree", cat.apps["steam"].requires)
         self.assertIn("feature.rpmfusion-free", tweaks["feature.codecs"].meta.requires)
         self.assertEqual(cat.apps["firefox"].source, "flatpak")
+        self.assertEqual(cat.apps["firefox"].dnf_package, "firefox")
+        self.assertEqual(cat.apps["discord"].dnf_package, "")
+        self.assertEqual(cat.apps["vlc"].dnf_package, "vlc")
+        self.assertEqual(cat.apps["vlc"].dnf_requires, ("feature.rpmfusion-free",))
         # El preset gaming solo aplica tweaks: no instala apps ni features.
         gaming = cat.presets["gaming"]
         self.assertEqual(gaming.apps, ())
@@ -198,6 +202,24 @@ class CatalogTests(unittest.TestCase):
             cat = load_catalog(d)
             with self.assertRaises(CatalogError):
                 validate_catalog(cat, set(get_tweaks()))
+
+    def test_dnf_alternatives_only_trusted_and_on_flatpak(self):
+        with tempfile.TemporaryDirectory() as td:
+            app = self.APP.replace('package = "demo"', 'package = "demo"\ndnf_package = "demo"')
+            with self.assertRaises(CatalogError):
+                load_catalog(self._catalog_dir(Path(td), app))
+        flat = (
+            '[[apps]]\nid = "demo"\nname = "Demo"\nsummary = "x"\ncategory = "utilities"\n'
+            'source = "flatpak"\npackage = "org.demo.Demo"\ndnf_package = "demo"\n'
+            'dnf_requires = ["feature.copr-insegura"]\n'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(CatalogError):
+                load_catalog(self._catalog_dir(Path(td), flat))
+        trusted = flat.replace("feature.copr-insegura", "feature.rpmfusion-free")
+        with tempfile.TemporaryDirectory() as td:
+            cat = load_catalog(self._catalog_dir(Path(td), trusted), known_tweak_ids=set(get_tweaks()))
+            self.assertEqual(cat.apps["demo"].dnf_requires, ("feature.rpmfusion-free",))
 
 
 class StateTests(unittest.TestCase):

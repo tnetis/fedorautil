@@ -115,6 +115,7 @@ pub enum Message {
     ReloadPressed,
     TabSelected(Tab),
     SearchChanged(usize, String),
+    InstallMethod(String),
     ItemClicked(usize, String),
     ApplyPressed,
     UndoPressed,
@@ -149,6 +150,7 @@ pub struct App {
     backend: Option<Backend>,
     state: Option<StateResponse>,
     tab: Tab,
+    install_source: String,
     search: [String; 3],
     selected: [BTreeSet<String>; 3],
     highlight: [Option<String>; 3],
@@ -167,6 +169,7 @@ impl App {
             backend: None,
             state: None,
             tab: Tab::Apps,
+            install_source: "auto".into(),
             search: Default::default(),
             selected: Default::default(),
             highlight: Default::default(),
@@ -202,7 +205,7 @@ impl App {
         task_load_state(base, cookie)
     }
 
-    fn start_plan_request(&mut self, action: &str, ids: Vec<String>) -> Task<Message> {
+    fn start_plan_request(&mut self, action: &str, ids: Vec<String>, source: String) -> Task<Message> {
         if self.busy {
             return Task::none();
         }
@@ -222,7 +225,7 @@ impl App {
         self.busy = true;
         self.notice = None;
         self.dialog = None;
-        task_plan(base, cookie, action.to_string(), ids)
+        task_plan(base, cookie, action.to_string(), ids, source)
     }
 
     // ---------------------------------------------------------------- update
@@ -283,18 +286,29 @@ impl App {
                 self.notice = None;
                 Task::none()
             }
+            Message::InstallMethod(method) => {
+                if self.busy || (method != "auto" && method != "dnf") {
+                    return Task::none();
+                }
+                if self.install_source != method {
+                    self.install_source = method;
+                    self.prune_selections();
+                    self.notice = None;
+                }
+                Task::none()
+            }
             Message::ItemClicked(idx, id) => {
                 self.on_item_clicked(idx, &id);
                 Task::none()
             }
             Message::ApplyPressed => self.on_apply_pressed(),
-            Message::UndoPressed => self.start_plan_request("undo", Vec::new()),
-            Message::PresetApply(id) => self.start_plan_request("preset", vec![id]),
+            Message::UndoPressed => self.start_plan_request("undo", Vec::new(), "auto".into()),
+            Message::PresetApply(id) => self.start_plan_request("preset", vec![id], "auto".into()),
             Message::Maintenance(code) => match code.as_str() {
-                "update:dnf" => self.start_plan_request("update", vec!["dnf".into()]),
-                "update:flatpak" => self.start_plan_request("update", vec!["flatpak".into()]),
-                "update:all" => self.start_plan_request("update", Vec::new()),
-                "cleanup" => self.start_plan_request("cleanup", Vec::new()),
+                "update:dnf" => self.start_plan_request("update", vec!["dnf".into()], "auto".into()),
+                "update:flatpak" => self.start_plan_request("update", vec!["flatpak".into()], "auto".into()),
+                "update:all" => self.start_plan_request("update", Vec::new(), "auto".into()),
+                "cleanup" => self.start_plan_request("cleanup", Vec::new(), "auto".into()),
                 _ => Task::none(),
             },
             Message::PlanReady { action, ids, result } => {
@@ -403,7 +417,12 @@ impl App {
             .state
             .as_ref()
             .map(|state| match idx {
-                0 => state.apps.iter().find(|a| a.id == id).map(|a| a.desktop_ok).unwrap_or(false),
+                0 => state
+                    .apps
+                    .iter()
+                    .find(|a| a.id == id)
+                    .map(|a| a.desktop_ok && (self.install_source != "dnf" || a.dnf_ok))
+                    .unwrap_or(false),
                 1 => state
                     .tweaks
                     .iter()
@@ -441,7 +460,8 @@ impl App {
             return Task::none();
         }
         let action = if idx == 0 { "install" } else { "apply" };
-        self.start_plan_request(action, ids)
+        let source = if idx == 0 { self.install_source.clone() } else { "auto".into() };
+        self.start_plan_request(action, ids, source)
     }
 
     fn on_confirm_accept(&mut self) -> Task<Message> {
@@ -453,6 +473,7 @@ impl App {
             return Task::none();
         };
         let total = plan.pending_count.max(1);
+        let source = if plan.source.is_empty() { "auto".to_string() } else { plan.source.clone() };
         self.dialog = Some(Dialog::Job {
             job_id: None,
             total,
@@ -463,7 +484,7 @@ impl App {
             logs: Vec::new(),
         });
         self.busy = true;
-        task_start_job(base, cookie, action, ids)
+        task_start_job(base, cookie, action, ids, source)
     }
 
     fn on_job_event(&mut self, event: JobEvent) -> Task<Message> {
@@ -526,7 +547,12 @@ impl App {
         let Some(state) = &self.state else {
             return;
         };
-        let valid_apps: BTreeSet<&str> = state.apps.iter().filter(|a| a.desktop_ok).map(|a| a.id.as_str()).collect();
+        let valid_apps: BTreeSet<&str> = state
+            .apps
+            .iter()
+            .filter(|a| a.desktop_ok && (self.install_source != "dnf" || a.dnf_ok))
+            .map(|a| a.id.as_str())
+            .collect();
         let valid_features: BTreeSet<&str> = state
             .tweaks
             .iter()
@@ -729,11 +755,17 @@ impl App {
                     .map(str::to_string);
                 for app in &filtered {
                     let is_hl = hl.as_deref() == Some(app.id.as_str());
-                    rows.push(app_row(state, app, selected.contains(&app.id), is_hl));
+                    rows.push(app_row(
+                        state,
+                        app,
+                        selected.contains(&app.id),
+                        is_hl,
+                        &self.install_source,
+                    ));
                 }
                 if let Some(hl_id) = &hl {
                     if let Some(app) = filtered.iter().find(|a| &a.id == hl_id) {
-                        details = Some(app_details(state, app));
+                        details = Some(app_details(state, app, &self.install_source));
                     }
                 }
             }
@@ -796,16 +828,16 @@ impl App {
             scrollable(column(rows).spacing(4).width(Length::Fill)).height(Length::Fill).into()
         };
 
-        let left = container(
-            column![toolbar, Space::new(0, 4), list]
-                .spacing(8)
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-        .padding(16)
-        .width(Length::FillPortion(3))
-        .height(Length::Fill)
-        .style(theme::panel);
+        let mut left_col = column![].spacing(8).width(Length::Fill).height(Length::Fill);
+        if idx == 0 {
+            left_col = left_col.push(method_switch(&self.install_source));
+        }
+        left_col = left_col.push(toolbar).push(Space::new(0, 4)).push(list);
+        let left = container(left_col)
+            .padding(16)
+            .width(Length::FillPortion(3))
+            .height(Length::Fill)
+            .style(theme::panel);
 
         let details_element: Element<'_, Message> = details.unwrap_or_else(empty_details);
         let right = container(scrollable(container(details_element).padding(4).width(Length::Fill)).height(Length::Fill))
@@ -987,7 +1019,16 @@ impl App {
                 (Some(state), _) => state.tweaks.iter().filter(|t| t.section == "tweaks").count(),
                 _ => 0,
             };
-            format!("{} de {} seleccionados", self.selected[idx].len(), total)
+            let method = if idx == 0 {
+                if self.install_source == "dnf" {
+                    "DNF confiable (Fedora/RPM Fusion) · "
+                } else {
+                    "Catálogo · "
+                }
+            } else {
+                ""
+            };
+            format!("{method}{} de {} seleccionados", self.selected[idx].len(), total)
         } else {
             "Elige un preset, una acción de mantenimiento o deshaz el último cambio".to_string()
         };
@@ -1005,7 +1046,15 @@ impl App {
         }
         if let Some(idx) = self.tab.browser_index() {
             let enabled = !self.selected[idx].is_empty() && supported && !self.busy;
-            let label = if idx == 0 { "Instalar seleccionados" } else { "Aplicar seleccionados" };
+            let label = if idx == 0 {
+                if self.install_source == "dnf" {
+                    "Instalar con DNF"
+                } else {
+                    "Instalar seleccionados"
+                }
+            } else {
+                "Aplicar seleccionados"
+            };
             let glyph = if idx == 0 { Icon::Download } else { Icon::Check };
             let color = if enabled { theme::BG } else { theme::MUTED };
             right.push(
@@ -1218,6 +1267,30 @@ fn plural(n: usize, singular: &str, plural: &str) -> String {
     format!("{n} {}", if n == 1 { singular } else { plural })
 }
 
+fn method_switch<'a>(current: &str) -> Element<'a, Message> {
+    let mut row = iced::widget::row![text("Instalar con").size(12).color(theme::MUTED)]
+        .spacing(8)
+        .align_y(Vertical::Center);
+    for (value, label) in [("auto", "Catálogo"), ("dnf", "DNF confiable")] {
+        let selected = current == value;
+        row = row.push(
+            button(
+                text(label)
+                    .size(12)
+                    .color(if selected { theme::ACCENT } else { theme::MUTED }),
+            )
+            .padding([4, 10])
+            .style(theme::tab_button(selected))
+            .on_press_maybe(if selected {
+                None
+            } else {
+                Some(Message::InstallMethod(value.to_string()))
+            }),
+        );
+    }
+    row.into()
+}
+
 fn app_haystack(app: &AppItem) -> String {
     format!(
         "{} {} {} {} {} {} {}",
@@ -1421,19 +1494,28 @@ fn field_row<'a>(glyph: Icon, label: &'a str, value: String, color: Color) -> El
     .into()
 }
 
-fn app_row<'a>(state: &'a StateResponse, app: &'a AppItem, selected: bool, highlighted: bool) -> Element<'a, Message> {
-    let available = app.desktop_ok;
+fn app_row<'a>(
+    state: &'a StateResponse,
+    app: &'a AppItem,
+    selected: bool,
+    highlighted: bool,
+    method: &str,
+) -> Element<'a, Message> {
+    let available = app.desktop_ok && (method != "dnf" || app.dnf_ok);
+    let installed = if method == "dnf" { app.installed_dnf } else { app.installed };
     let mut title_row = iced::widget::row![text(&app.name)
         .size(14)
         .color(if available { theme::TEXT } else { theme::MUTED })
         .font(theme::medium_font())]
     .spacing(8)
     .align_y(Vertical::Center);
-    if app.installed {
-        title_row = title_row.push(badge_icon(Icon::Check, "instalado", theme::OK_SOFT, theme::OK));
+    if installed {
+        let label = if method == "dnf" { "instalado (DNF)" } else { "instalado" };
+        title_row = title_row.push(badge_icon(Icon::Check, label, theme::OK_SOFT, theme::OK));
     }
     if !available {
-        title_row = title_row.push(badge_icon(Icon::Display, "no disponible aquí", theme::WARN_SOFT, theme::WARN));
+        let label = if !app.desktop_ok { "no disponible aquí" } else { "sin DNF confiable" };
+        title_row = title_row.push(badge_icon(Icon::Display, label, theme::WARN_SOFT, theme::WARN));
     }
     if !app.risk.is_empty() && app.risk != "low" {
         title_row = title_row.push(risk_badge(&app.risk));
@@ -1449,7 +1531,8 @@ fn app_row<'a>(state: &'a StateResponse, app: &'a AppItem, selected: bool, highl
             theme::BORDER_STRONG
         },
     );
-    let subtitle = format!("{} · {}", category_label(state, &app.category), app.source);
+    let source_label = if method == "dnf" && app.dnf_ok { "DNF confiable" } else { app.source.as_str() };
+    let subtitle = format!("{} · {}", category_label(state, &app.category), source_label);
     let content = iced::widget::row![
         mark,
         column![title_row, text(subtitle).size(12).color(theme::MUTED)].spacing(2).width(Length::Fill),
@@ -1520,23 +1603,55 @@ fn tweak_row<'a>(
         .into()
 }
 
-fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Message> {
+fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem, method: &str) -> Element<'a, Message> {
+    let installed = if method == "dnf" { app.installed_dnf } else { app.installed };
     let (status, status_color) = if !app.desktop_ok {
         ("No disponible en este escritorio".to_string(), theme::WARN)
-    } else if app.installed {
-        ("Instalado".to_string(), theme::OK)
+    } else if method == "dnf" && !app.dnf_ok {
+        ("Sin paquete DNF confiable".to_string(), theme::WARN)
+    } else if installed {
+        (
+            if method == "dnf" { "Instalado (DNF)" } else { "Instalado" }.to_string(),
+            theme::OK,
+        )
     } else {
-        ("No instalado".to_string(), theme::MUTED)
+        (
+            if method == "dnf" { "No instalado (DNF)" } else { "No instalado" }.to_string(),
+            theme::MUTED,
+        )
     };
+    let package_name = if method == "dnf" && app.dnf_ok { app.dnf_package.as_str() } else { app.package.as_str() };
+    let source_label = if method == "dnf" { "dnf" } else { app.source.as_str() };
+    let requires = if method == "dnf" { &app.dnf_requires } else { &app.requires };
     let mut fields = column![
         field_row(Icon::CheckCircle, "Estado", status, status_color),
+        field_row(
+            Icon::Lock,
+            "Método",
+            if method == "dnf" {
+                "DNF confiable (Fedora/RPM Fusion)".to_string()
+            } else {
+                "Catálogo".to_string()
+            },
+            theme::TEXT,
+        ),
         field_row(Icon::Tag, "Categoría", category_label(state, &app.category), theme::TEXT),
         field_row(Icon::Warning, "Riesgo", risk_label(&app.risk).to_string(), theme::TEXT),
         field_row(Icon::Wrench, "Toca", impact_text(state, &app.impact), theme::TEXT),
         field_row(
             Icon::Link,
             "Requiere",
-            if app.requires.is_empty() { "—".to_string() } else { app.requires.join(", ") },
+            if requires.is_empty() { "—".to_string() } else { requires.join(", ") },
+            theme::TEXT,
+        ),
+        field_row(
+            Icon::Cube,
+            "DNF",
+            if app.dnf_ok {
+                app.dnf_package.clone()
+            } else {
+                "No disponible (solo Flatpak)".to_string()
+            },
             theme::TEXT,
         ),
     ]
@@ -1547,7 +1662,7 @@ fn app_details<'a>(state: &'a StateResponse, app: &'a AppItem) -> Element<'a, Me
     }
     column![
         text(&app.name).size(20).color(theme::TEXT).font(bold_font()).width(Length::Fill),
-        text(format!("{} · {} · {}", app.id, app.source, app.package))
+        text(format!("{} · {} · {}", app.id, source_label, package_name))
             .size(12)
             .color(theme::MUTED)
             .font(Font::MONOSPACE)
@@ -2046,25 +2161,48 @@ fn task_load_state(base: String, cookie: String) -> Task<Message> {
     )
 }
 
-fn task_plan(base: String, cookie: String, action: String, ids: Vec<String>) -> Task<Message> {
+fn task_plan(
+    base: String,
+    cookie: String,
+    action: String,
+    ids: Vec<String>,
+    source: String,
+) -> Task<Message> {
     let action_for_future = action.clone();
     let ids_for_future = ids.clone();
+    let source_for_future = source.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || api::post_plan(&base, &cookie, &action_for_future, &ids_for_future))
-                .await
-                .unwrap_or_else(|err| Err(ApiError::internal(format!("Tarea interna falló: {err}"))))
+            tokio::task::spawn_blocking(move || {
+                api::post_plan(
+                    &base,
+                    &cookie,
+                    &action_for_future,
+                    &ids_for_future,
+                    &source_for_future,
+                )
+            })
+            .await
+            .unwrap_or_else(|err| Err(ApiError::internal(format!("Tarea interna falló: {err}"))))
         },
         move |result| Message::PlanReady { action: action.clone(), ids: ids.clone(), result },
     )
 }
 
-fn task_start_job(base: String, cookie: String, action: String, ids: Vec<String>) -> Task<Message> {
+fn task_start_job(
+    base: String,
+    cookie: String,
+    action: String,
+    ids: Vec<String>,
+    source: String,
+) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || api::start_job(&base, &cookie, &action, &ids))
-                .await
-                .unwrap_or_else(|err| Err(ApiError::internal(format!("Tarea interna falló: {err}"))))
+            tokio::task::spawn_blocking(move || {
+                api::start_job(&base, &cookie, &action, &ids, &source)
+            })
+            .await
+            .unwrap_or_else(|err| Err(ApiError::internal(format!("Tarea interna falló: {err}"))))
         },
         Message::JobStart,
     )

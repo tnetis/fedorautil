@@ -110,6 +110,23 @@ class ProcessTests(unittest.TestCase):
             self.ctx.calls,
         )
 
+    def test_app_install_dnf_and_remove_dnf(self):
+        rc = self.run_process([
+            {"op": "app.install.dnf", "id": "firefox"},
+            {"op": "app.remove.dnf", "id": "firefox"},
+        ])
+        self.assertEqual(rc, 0)
+        self.assertTrue(self.events[-1]["ok"])
+        self.assertIn(["dnf5", "install", "-y", "firefox"], self.ctx.calls)
+        self.assertIn(["dnf5", "remove", "-y", "firefox"], self.ctx.calls)
+        self.assertFalse(any(c[0] == "flatpak" for c in self.ctx.calls))
+
+    def test_app_install_dnf_exige_requires_confiables(self):
+        rc = self.run_process([{"op": "app.install.dnf", "id": "vlc"}])
+        self.assertEqual(rc, 1)
+        self.assertIn("feature.rpmfusion-free", self.events[-1]["error"])
+        self.assertFalse(any(c[:2] == ["dnf5", "install"] for c in self.ctx.calls))
+
     def test_unsupported_system_is_rejected(self):
         distro = make_distro(is_atomic=True)
         ctx = FakeContext(distro, root=True, user=EXISTING_USER, home=self.tmp / "home")

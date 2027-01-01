@@ -253,6 +253,30 @@ class TuiTests(RunnerFixture, unittest.TestCase):
             self.assertTrue(all(s["op"] == "tweak.apply" for s in record["steps"]))
             self.assertEqual(self.launches[0]["payload"]["steps"][0]["op"], "tweak.apply")
 
+    async def test_install_method_dnf_toggle(self):
+        async with self.open_app(self.make_runner(privilege="pkexec")) as (app, pilot):
+            self.assertEqual(app.install_source, "auto")
+            await pilot.press("m")
+            await pilot.pause(0.15)
+            self.assertEqual(app.install_source, "dnf")
+            search = app.query_one("#search-apps", Input)
+            search.focus()
+            search.value = "Firefox"
+            await pilot.pause(0.15)
+            sl = app.query_one("#list-apps", SelectionList)
+            self.assertEqual(sl.option_count, 1)
+            sl.focus()
+            await pilot.press("space")
+            await pilot.pause(0.05)
+            self.assertEqual(list(sl.selected), ["firefox"])
+            self.assertTrue(await self.press_until(pilot, "a", lambda: self.screen_ready(app, ConfirmScreen, "#confirm-body")))
+            body = str(app.screen.query_one("#confirm-body", Static).render())
+            self.assertIn("Instalar Firefox (DNF)", body)
+            self.assertTrue(await self.press_until(pilot, "y", lambda: self.screen_ready(app, ResultScreen, "#result-body")))
+            self.assertEqual(app.screen.record["status"], "ok")
+            self.assertEqual(self.launches[-1]["payload"]["steps"], [{"op": "app.install.dnf", "id": "firefox"}])
+            self.assertEqual([s["id"] for s in app.screen.record["steps"]], ["firefox"])
+
     async def test_xfce_user_tweak_runs_without_root(self):
         runner = self.make_runner(desktop="xfce", privilege="pkexec")
         runner._run_user_step = lambda step, ctx: self.user_step_calls.append(step.id)

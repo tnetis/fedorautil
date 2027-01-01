@@ -37,10 +37,15 @@ from .models import (
     ACTION_UNDO,
     ACTION_UPDATE,
     ALL_ACTIONS,
+    APP_METHOD_AUTO,
+    APP_METHOD_DNF,
+    APP_METHODS,
     DESKTOP_LABELS,
     IMPACT_LABELS,
     OP_APP_INSTALL,
+    OP_APP_INSTALL_DNF,
     OP_APP_REMOVE,
+    OP_APP_REMOVE_DNF,
     OP_TWEAK_APPLY,
     OP_TWEAK_REVERT,
     OP_UPDATE_DNF,
@@ -51,9 +56,11 @@ from .models import (
     new_job_id,
 )
 from .packages import (
+    app_dnf_package,
     app_install_commands,
     app_installed,
     app_remove_commands,
+    app_requires_for,
     command_preview,
     install_app,
     remove_app,
@@ -69,6 +76,8 @@ INVERSE_OP = {
     OP_TWEAK_REVERT: OP_TWEAK_APPLY,
     OP_APP_INSTALL: OP_APP_REMOVE,
     OP_APP_REMOVE: OP_APP_INSTALL,
+    OP_APP_INSTALL_DNF: OP_APP_REMOVE_DNF,
+    OP_APP_REMOVE_DNF: OP_APP_INSTALL_DNF,
 }
 
 RISK_LABELS = {"low": "bajo", "medium": "medio", "high": "alto"}
@@ -148,9 +157,9 @@ class JobRunner:
         except Exception as exc:  # la detección nunca debe tumbar la UI
             return False, f"No se pudo detectar «{cls.meta.title}»: {_first_line(exc)}"
 
-    def _safe_installed(self, ctx: Context, app: App) -> tuple[bool, str | None]:
+    def _safe_installed(self, ctx: Context, app: App, method: str = APP_METHOD_AUTO) -> tuple[bool, str | None]:
         try:
-            return bool(app_installed(ctx, app)), None
+            return bool(app_installed(ctx, app, method)), None
         except Exception as exc:
             return False, f"No se pudo comprobar «{app.name}»: {_first_line(exc)}"
 
@@ -219,27 +228,32 @@ class JobRunner:
                 raise self._desktop_error(meta.title, meta.desktops)
             plan.steps.append(self._apply_step(tid, meta, ctx, plan))
 
-    def _app_steps(self, app_ids: Iterable[str], op: str, ctx: Context, plan: Plan) -> None:
+    def _app_steps(
+        self, app_ids: Iterable[str], op: str, ctx: Context, plan: Plan, method: str = APP_METHOD_AUTO
+    ) -> None:
+        is_install = op in (OP_APP_INSTALL, OP_APP_INSTALL_DNF)
         for app_id in app_ids:
             app = self.catalog.apps[app_id]
+            if method == APP_METHOD_DNF and not app_dnf_package(app):
+                raise PlanError(f"«{app.name}» no tiene paquete DNF confiable; instálala con Flatpak.")
             if not desktop_compatible(app.desktops, self.distro.desktop):
                 raise self._desktop_error(app.name, app.desktops)
-            installed, err = self._safe_installed(ctx, app)
+            installed, err = self._safe_installed(ctx, app, method)
             if err:
                 plan.warnings.append(err)
-            if op == OP_APP_INSTALL:
+            if is_install:
                 try:
-                    detail = command_preview(app_install_commands(self.distro, app))
+                    detail = command_preview(app_install_commands(self.distro, app, method))
                 except ValueError as exc:
                     raise PlanError(str(exc)) from exc
-                title = f"Instalar {app.name}"
+                title = f"Instalar {app.name}" + (" (DNF)" if method == APP_METHOD_DNF else "")
                 skip, reason = installed, "Ya está instalado"
             else:
                 try:
-                    detail = command_preview(app_remove_commands(self.distro, app))
+                    detail = command_preview(app_remove_commands(self.distro, app, method))
                 except ValueError as exc:
                     raise PlanError(str(exc)) from exc
-                title = f"Desinstalar {app.name}"
+                title = f"Desinstalar {app.name}" + (" (DNF)" if method == APP_METHOD_DNF else "")
                 skip, reason = (not installed), "No está instalado"
             plan.steps.append(
                 Step(
@@ -250,7 +264,7 @@ class JobRunner:
                     root=True,
                     risk=app.risk,
                     category=app.category,
-                    requires=app.requires,
+                    requires=app_requires_for(app, method),
                     impact=("packages",),
                     skip=skip,
                     skip_reason=reason if skip else "",
@@ -279,14 +293,23 @@ class JobRunner:
                     f"Revierte primero «{cls.meta.title}»."
                 )
         for app in self.catalog.apps.values():
-            if app.id in removing_apps or not (set(app.requires) & revert_set):
+            if app.id in removing_apps:
                 continue
-            installed, _err = self._safe_installed(ctx, app)
-            if installed:
-                raise PlanError(
-                    f"No se puede revertir: la aplicación «{app.name}» está instalada y necesita "
-                    f"{self._ids_text(sorted(set(app.requires) & revert_set))}. Desinstálala primero."
-                )
+            for method, reqs in (
+                (APP_METHOD_AUTO, app.requires),
+                (APP_METHOD_DNF, app_requires_for(app, APP_METHOD_DNF)),
+            ):
+                if method == APP_METHOD_DNF and not app_dnf_package(app):
+                    continue
+                needs = set(reqs) & revert_set
+                if not needs:
+                    continue
+                installed, _err = self._safe_installed(ctx, app, method)
+                if installed:
+                    raise PlanError(
+                        f"No se puede revertir: la aplicación «{app.name}» está instalada y necesita "
+                        f"{self._ids_text(sorted(needs))}. Desinstálala primero."
+                    )
 
     @staticmethod
     def _ids_text(ids: Iterable[str]) -> str:
@@ -336,32 +359,36 @@ class JobRunner:
             )
             plan.steps.append(step)
 
-    def _plan_install(self, ids: list[str], ctx: Context) -> Plan:
+    def _plan_install(self, ids: list[str], ctx: Context, method: str = APP_METHOD_AUTO) -> Plan:
         if not ids:
             raise PlanError("Indica al menos una aplicación para instalar.")
         for app_id in ids:
             self._require_app(app_id)
-        plan = Plan(action=ACTION_INSTALL, ids=ids)
+        plan = Plan(action=ACTION_INSTALL, ids=ids, source=method)
         requires: list[str] = []
         for app_id in ids:
             app = self.catalog.apps[app_id]
+            if method == APP_METHOD_DNF and not app_dnf_package(app):
+                raise PlanError(f"«{app.name}» no tiene paquete DNF confiable; instálala con Flatpak.")
             if not desktop_compatible(app.desktops, self.distro.desktop):
                 raise self._desktop_error(app.name, app.desktops)
-            for req in app.requires:
+            for req in app_requires_for(app, method):
                 if req not in requires:
                     requires.append(req)
         if requires:
             self._apply_sequence(requires, ctx, plan)
-        self._app_steps(ids, OP_APP_INSTALL, ctx, plan)
+        op = OP_APP_INSTALL_DNF if method == APP_METHOD_DNF else OP_APP_INSTALL
+        self._app_steps(ids, op, ctx, plan, method)
         return plan
 
-    def _plan_remove(self, ids: list[str], ctx: Context) -> Plan:
+    def _plan_remove(self, ids: list[str], ctx: Context, method: str = APP_METHOD_AUTO) -> Plan:
         if not ids:
             raise PlanError("Indica al menos una aplicación para desinstalar.")
         for app_id in ids:
             self._require_app(app_id)
-        plan = Plan(action=ACTION_REMOVE, ids=ids)
-        self._app_steps(list(reversed(ids)), OP_APP_REMOVE, ctx, plan)
+        plan = Plan(action=ACTION_REMOVE, ids=ids, source=method)
+        op = OP_APP_REMOVE_DNF if method == APP_METHOD_DNF else OP_APP_REMOVE
+        self._app_steps(list(reversed(ids)), op, ctx, plan, method)
         return plan
 
     def _plan_apply(self, ids: list[str], ctx: Context) -> Plan:
@@ -448,7 +475,7 @@ class JobRunner:
                 if req not in tweak_ids:
                     tweak_ids.append(req)
         self._apply_sequence(tweak_ids, ctx, plan)
-        self._app_steps(preset.apps, OP_APP_INSTALL, ctx, plan)
+        self._app_steps(preset.apps, OP_APP_INSTALL, ctx, plan, APP_METHOD_AUTO)
         return plan
 
     def _plan_undo(self, ids: list[str], ctx: Context) -> Plan:
@@ -483,16 +510,19 @@ class JobRunner:
                 hint = f" {meta.revert_hint}" if meta.revert_hint else ""
                 raise PlanError(f"«{meta.title}» no se puede revertir automáticamente.{hint}")
         applied = {tid: self._safe_detect(ctx, tid)[0] for tid in revert_ids}
-        removing_apps = {ident for op, ident in reversed_ops if op == OP_APP_REMOVE}
+        removing_apps = {
+            ident for op, ident in reversed_ops if op in (OP_APP_REMOVE, OP_APP_REMOVE_DNF)
+        }
         self._check_revert_blockers({tid for tid in revert_ids if applied[tid]}, ctx, removing_apps=removing_apps)
 
         # 2) si hay que reinstalar apps, asegurar sus features requeridas
         needed_requires: list[str] = []
         for op, ident in reversed_ops:
-            if op != OP_APP_INSTALL:
+            if op not in (OP_APP_INSTALL, OP_APP_INSTALL_DNF):
                 continue
             app = self._require_app(ident)
-            for req in app.requires:
+            method = APP_METHOD_DNF if op == OP_APP_INSTALL_DNF else APP_METHOD_AUTO
+            for req in app_requires_for(app, method):
                 if req not in needed_requires:
                     needed_requires.append(req)
         prepended_ids: set[str] = set()
@@ -537,17 +567,25 @@ class JobRunner:
                     )
                 )
             else:
+                if op not in (OP_APP_REMOVE, OP_APP_REMOVE_DNF, OP_APP_INSTALL, OP_APP_INSTALL_DNF):
+                    raise PlanError(f"Operación de aplicación desconocida en el historial: «{op}».")
                 app = self._require_app(ident)
-                installed, err = self._safe_installed(ctx, app)
+                method = (
+                    APP_METHOD_DNF
+                    if op in (OP_APP_REMOVE_DNF, OP_APP_INSTALL_DNF)
+                    else APP_METHOD_AUTO
+                )
+                suffix = " (DNF)" if method == APP_METHOD_DNF else ""
+                installed, err = self._safe_installed(ctx, app, method)
                 if err:
                     plan.warnings.append(err)
                 try:
-                    if op == OP_APP_REMOVE:
-                        cmds = app_remove_commands(self.distro, app)
-                        skip, reason, title = (not installed), "No está instalado", f"Desinstalar {app.name}"
+                    if op in (OP_APP_REMOVE, OP_APP_REMOVE_DNF):
+                        cmds = app_remove_commands(self.distro, app, method)
+                        skip, reason, title = (not installed), "No está instalado", f"Desinstalar {app.name}{suffix}"
                     else:
-                        cmds = app_install_commands(self.distro, app)
-                        skip, reason, title = installed, "Ya está instalado", f"Instalar {app.name}"
+                        cmds = app_install_commands(self.distro, app, method)
+                        skip, reason, title = installed, "Ya está instalado", f"Instalar {app.name}{suffix}"
                 except ValueError as exc:
                     raise PlanError(str(exc)) from exc
                 plan.steps.append(
@@ -559,7 +597,7 @@ class JobRunner:
                         root=True,
                         risk=app.risk,
                         category=app.category,
-                        requires=app.requires,
+                        requires=app_requires_for(app, method),
                         impact=("packages",),
                         skip=skip,
                         skip_reason=reason if skip else "",
@@ -567,17 +605,26 @@ class JobRunner:
                 )
         return plan
 
-    def build_plan(self, action: str, ids: Iterable[str] | None = None) -> Plan:
+    def build_plan(
+        self, action: str, ids: Iterable[str] | None = None, *, source: str | None = None
+    ) -> Plan:
         """Calcula el plan sin modificar el sistema. Lanza PlanError/UnsupportedSystem."""
         if not self.distro.supported:
             raise UnsupportedSystem(self.distro.reason or "Sistema no soportado.")
         if action not in ALL_ACTIONS:
             raise PlanError(f"Acción desconocida: «{action}».")
+        method = (source or APP_METHOD_AUTO).strip().lower()
+        if method not in APP_METHODS:
+            raise PlanError(f"Método de instalación desconocido: «{source}». Usa: auto o dnf.")
+        if method != APP_METHOD_AUTO and action not in (ACTION_INSTALL, ACTION_REMOVE):
+            raise PlanError("El método DNF solo se puede usar al instalar o desinstalar aplicaciones.")
         clean = _clean_ids(ids)
         ctx = self._probe()
+        if action == ACTION_INSTALL:
+            return self._plan_install(clean, ctx, method)
+        if action == ACTION_REMOVE:
+            return self._plan_remove(clean, ctx, method)
         handlers = {
-            ACTION_INSTALL: self._plan_install,
-            ACTION_REMOVE: self._plan_remove,
             ACTION_APPLY: self._plan_apply,
             ACTION_REVERT: self._plan_revert,
             ACTION_UPDATE: self._plan_update,
@@ -890,11 +937,19 @@ class JobRunner:
         for app in self.catalog.sorted_apps():
             data = app.to_dict()
             installed, err = self._safe_installed(ctx, app) if supported else (False, None)
+            dnf_pkg = app_dnf_package(app)
+            installed_dnf, err_dnf = (
+                self._safe_installed(ctx, app, APP_METHOD_DNF) if (supported and dnf_pkg) else (False, None)
+            )
             data["installed"] = installed
+            data["installed_dnf"] = installed_dnf
+            data["dnf_package"] = dnf_pkg
+            data["dnf_ok"] = bool(dnf_pkg)
             data["desktop_ok"] = desktop_compatible(app.desktops, self.distro.desktop)
             data["impact"] = ["packages"]
-            if err:
-                data["detect_error"] = err
+            detect_err = err or err_dnf
+            if detect_err:
+                data["detect_error"] = detect_err
             apps.append(data)
 
         tweaks: list[dict[str, Any]] = []

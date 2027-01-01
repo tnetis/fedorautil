@@ -107,7 +107,8 @@ fn run_check(url: Option<String>) -> Result<(), String> {
         state.can_undo
     );
     let ids = vec!["firefox".to_string()];
-    let plan = api::post_plan(&backend.base, &backend.cookie, "install", &ids).map_err(|err| err.message)?;
+    let plan = api::post_plan(&backend.base, &backend.cookie, "install", &ids, "auto")
+        .map_err(|err| err.message)?;
     let steps: Vec<&str> = plan.steps.iter().map(|step| step.id.as_str()).collect();
     println!(
         "plan «install firefox»: {} paso(s) pendiente(s) · {}",

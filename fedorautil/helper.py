@@ -22,15 +22,19 @@ from .core.distro import desktop_compatible, detect_distro
 from .core.errors import FedorautilError, TweakError
 from .core.models import (
     ALL_OPS,
+    APP_METHOD_AUTO,
+    APP_METHOD_DNF,
     OP_APP_INSTALL,
+    OP_APP_INSTALL_DNF,
     OP_APP_REMOVE,
+    OP_APP_REMOVE_DNF,
     OP_CLEANUP,
     OP_TWEAK_APPLY,
     OP_TWEAK_REVERT,
     OP_UPDATE_DNF,
     OP_UPDATE_FLATPAK,
 )
-from .core.packages import install_app, remove_app
+from .core.packages import app_requires_for, install_app, remove_app
 from .core.state import system_store
 from .core.tweak import Tweak, get_tweaks
 
@@ -136,17 +140,18 @@ def _run_step(
     applied_in_batch: set[str],
 ) -> None:
     op, ident = step["op"], step["id"]
-    if op in (OP_APP_INSTALL, OP_APP_REMOVE):
+    if op in (OP_APP_INSTALL, OP_APP_REMOVE, OP_APP_INSTALL_DNF, OP_APP_REMOVE_DNF):
         app = catalog.apps.get(ident)
         if app is None:
             raise TweakError(f"Aplicación desconocida en el catálogo: «{ident}».")
         if not desktop_compatible(app.desktops, desktop):
             raise TweakError(f"«{app.name}» no está disponible en el escritorio detectado ({desktop}).")
-        if op == OP_APP_INSTALL:
-            _ensure_requires(app.name, app.requires, ctx, tweaks, applied_in_batch)
-            install_app(ctx, app)
+        method = APP_METHOD_DNF if op in (OP_APP_INSTALL_DNF, OP_APP_REMOVE_DNF) else APP_METHOD_AUTO
+        if op in (OP_APP_INSTALL, OP_APP_INSTALL_DNF):
+            _ensure_requires(app.name, app_requires_for(app, method), ctx, tweaks, applied_in_batch)
+            install_app(ctx, app, method)
         else:
-            remove_app(ctx, app)
+            remove_app(ctx, app, method)
         return
     if op in (OP_TWEAK_APPLY, OP_TWEAK_REVERT):
         cls = tweaks.get(ident)

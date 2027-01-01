@@ -10,7 +10,7 @@ sobre el mismo motor y una GUI de escritorio:
 - **Web local**: `fedorautil web` sirve una interfaz en `127.0.0.1` y la abre en el navegador.
 - **CLI**: subcomandos con `--dry-run`, `--yes` y `--json` para scripting.
 
-> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (175 pruebas)
+> Estado: **v0.1.0 (desarrollo)**. Probado con la suite de tests (188 pruebas)
 > usando un sistema Fedora simulado. **Todavía no se ha ejecutado en un Fedora
 > real ni se ha construido el RPM**: esa es la siguiente validación pendiente
 > (ver *Roadmap* y *Pruebas*).
@@ -31,6 +31,15 @@ El preset `gaming` **no instala nada**: solo aplica tweaks de optimización
 compositor en Xfce). Los lanzadores (Steam, Lutris, Bottles…) se instalan desde
 la pestaña Instalar o con `fedorautil install …`.
 
+La pestaña **Instalar** tiene selector de método: **Catálogo** (origen por
+defecto de cada app) o **DNF confiable**, que permite instalar desde paquetes
+RPM de Fedora oficial o RPM Fusion cuando la app tiene alternativa DNF
+verificada (Firefox, Chromium, Thunderbird, VLC, GIMP, Krita, Blender,
+LibreOffice, OBS Studio, Kdenlive, etc.). Las apps sin paquete DNF confiable
+quedan deshabilitadas en ese modo; no se habilita COPR ni repositorios de
+terceros. En CLI: `fedorautil install firefox --source dnf --dry-run` y
+`fedorautil remove firefox --source dnf`.
+
 Cada tweak implementa `detect()` (lee el estado real del sistema, no un flag
 propio), `apply()` y `revert()`. Las apps se declaran en TOML y las features
 de las que dependen se añaden solas al plan (p. ej. instalar Firefox añade
@@ -47,8 +56,9 @@ fedorautil
 ```
 
 Pestañas **Instalar**, **Features**, **Tweaks** y **Ajustes**. Busca con `/`,
-muévete con las flechas, marca con `Espacio`, aplica con `a`, deshaz con `u`,
-cambia de pestaña con `1`–`4`, cambia el tema con `t` y sal con `q`. Antes de
+muévete con las flechas, marca con `Espacio`, aplica con `a`, alterna método
+de instalación (catálogo / DNF confiable) con `m`, deshaz con `u`, cambia de
+pestaña con `1`–`4`, cambia el tema con `t` y sal con `q`. Antes de
 ejecutar se muestra un plan con pasos, riesgos, impacto (`toca: paquetes,
 archivos, servicios…`) y avisos. La ejecución muestra la salida en vivo.
 
@@ -73,8 +83,10 @@ fedorautil search torrent
 fedorautil status
 fedorautil doctor
 fedorautil install firefox steam --dry-run
+fedorautil install firefox --source dnf --dry-run  # DNF confiable: Fedora/RPM Fusion
 fedorautil install firefox vlc --yes
 fedorautil remove vlc --yes
+fedorautil remove firefox --source dnf --yes
 fedorautil apply dnf.parallel kde.baloo --dry-run
 fedorautil apply feature.codecs --yes          # añade RPM Fusion Free/Nonfree solos
 fedorautil revert kde.baloo --yes
@@ -204,7 +216,7 @@ fedorautil/
 ├── web/server.py, web/static/ # servidor local y frontend sin build
 ├── gui/                       # GUI Rust + iced (modo oscuro, iconos SVG, fuente Inter), ver gui/README.md
 ├── AGENTS.md                  # guía para agentes/colaboradores y reglas de mantenimiento
-├── tests/                     # 175 pruebas (unittest, stdlib + Textual opcional)
+├── tests/                     # 188 pruebas (unittest, stdlib + Textual opcional)
 ├── docs/linutil.md            # revisión de Linutil y qué adoptar
 ├── packaging/                 # spec RPM, helper, .desktop
 └── pyproject.toml, Makefile
@@ -213,7 +225,7 @@ fedorautil/
 ## Pruebas
 
 ```bash
-python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 162 sin Textual (13 omitidas), 175 con Textual
+python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 174 sin Textual (14 omitidas), 188 con Textual
 make test-tui                                                        # solo TUI (requiere textual)
 node --check fedorautil/web/static/app.js                            # sintaxis del frontend
 ```
@@ -226,10 +238,10 @@ node --check fedorautil/web/static/app.js                            # sintaxis 
 - `test_helper.py`: validación estricta del payload y ejecución con backup.
 - `test_privileges.py`: elección pkexec/sudo y lanzamiento real con un
   `sudo`/helper falsos.
-- `test_tui.py`: 13 pruebas con el `Pilot` de Textual (filtrar, marcar,
-  confirmar, ejecutar, resultado, presets, mantenimiento, undo, sistema no
-  soportado y comprobación de que los tests async quedan envueltos). Pasa con
-  Textual 4.0.0 y 8.2.8.
+- `test_tui.py`: 14 pruebas con el `Pilot` de Textual (filtrar, marcar,
+  confirmar, ejecutar, resultado, presets, mantenimiento, undo, método DNF,
+  sistema no soportado y comprobación de que los tests async quedan envueltos).
+  Pasa con Textual 4.0.0 y 8.2.8.
 - `test_web.py`: auth por token/cookie, Host/Origin/X-FAU, estáticos, API de
   estado/plan/trabajos, SSE, un solo trabajo a la vez, auto-apagado.
 - `test_cli.py`: subcomandos, flags, códigos de salida y salida JSON pura.

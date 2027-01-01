@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..core.catalog import CATEGORY_LABELS
 from ..core.errors import PlanError, UnsupportedSystem
-from ..core.models import ALL_ACTIONS, DESKTOP_LABELS, new_job_id
+from ..core.models import ALL_ACTIONS, APP_METHODS, DESKTOP_LABELS, new_job_id
 from ..core.runner import JobRunner
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -356,19 +356,24 @@ class _Handler(BaseHTTPRequestHandler):
         state["labels"] = {"categories": CATEGORY_LABELS, "desktops": DESKTOP_LABELS}
         self._send_json(200, state)
 
-    def _parse_request(self, body: dict[str, Any]) -> tuple[str, list[str]]:
+    def _parse_request(self, body: dict[str, Any]) -> tuple[str, list[str], str]:
         action = body.get("action")
         ids = body.get("ids", [])
+        source = body.get("source", "auto")
         if not isinstance(action, str) or action not in ALL_ACTIONS:
             raise ValueError(f"Acción no válida: {action!r}")
         if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
             raise ValueError("«ids» debe ser una lista de textos.")
-        return action, ids
+        if source is None:
+            source = "auto"
+        if not isinstance(source, str) or source not in APP_METHODS:
+            raise ValueError("«source» debe ser «auto» o «dnf».")
+        return action, ids, source
 
     def _api_plan(self, body: dict[str, Any]) -> None:
         try:
-            action, ids = self._parse_request(body)
-            plan = self.state.runner.build_plan(action, ids)
+            action, ids, source = self._parse_request(body)
+            plan = self.state.runner.build_plan(action, ids, source=source)
         except ValueError as exc:
             self._error(400, str(exc), "bad_request")
             return
@@ -382,8 +387,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _api_jobs(self, body: dict[str, Any]) -> None:
         try:
-            action, ids = self._parse_request(body)
-            plan = self.state.runner.build_plan(action, ids)
+            action, ids, source = self._parse_request(body)
+            plan = self.state.runner.build_plan(action, ids, source=source)
         except ValueError as exc:
             self._error(400, str(exc), "bad_request")
             return

@@ -6,12 +6,30 @@ import shlex
 
 from .catalog import App
 from .context import Context
-from .models import DistroInfo
+from .models import APP_METHOD_AUTO, APP_METHOD_DNF, DistroInfo
 
 FLATHUB_REMOTE = "flathub"
 
 
-def app_installed(ctx: Context, app: App) -> bool:
+def app_dnf_package(app: App) -> str:
+    """Paquete DNF alternativo de confianza (Fedora oficial o RPM Fusion)."""
+    if app.dnf_package:
+        return app.dnf_package
+    if app.source == "dnf":
+        return app.package
+    return ""
+
+
+def app_requires_for(app: App, method: str = APP_METHOD_AUTO) -> tuple[str, ...]:
+    if method == APP_METHOD_DNF:
+        return app.requires if app.source == "dnf" else app.dnf_requires
+    return app.requires
+
+
+def app_installed(ctx: Context, app: App, method: str = APP_METHOD_AUTO) -> bool:
+    if method == APP_METHOD_DNF:
+        pkg = app_dnf_package(app)
+        return bool(pkg) and ctx.rpm_installed(pkg)
     if app.source in ("dnf", "copr"):
         return ctx.rpm_installed(app.package)
     if app.source == "flatpak":
@@ -19,7 +37,14 @@ def app_installed(ctx: Context, app: App) -> bool:
     return False
 
 
-def app_install_commands(distro: DistroInfo, app: App) -> list[list[str]]:
+def app_install_commands(distro: DistroInfo, app: App, method: str = APP_METHOD_AUTO) -> list[list[str]]:
+    if method == APP_METHOD_DNF:
+        pkg = app_dnf_package(app)
+        if not pkg:
+            raise ValueError(f"«{app.name}» no tiene paquete DNF confiable; instálala con Flatpak.")
+        if not distro.dnf:
+            raise ValueError("No se encontró dnf ni dnf5.")
+        return [[distro.dnf, "install", "-y", pkg]]
     if app.source in ("dnf", "copr"):
         if not distro.dnf:
             raise ValueError("No se encontró dnf ni dnf5.")
@@ -43,7 +68,14 @@ def app_install_commands(distro: DistroInfo, app: App) -> list[list[str]]:
     raise ValueError(f"Origen de app desconocido: {app.source!r}")
 
 
-def app_remove_commands(distro: DistroInfo, app: App) -> list[list[str]]:
+def app_remove_commands(distro: DistroInfo, app: App, method: str = APP_METHOD_AUTO) -> list[list[str]]:
+    if method == APP_METHOD_DNF:
+        pkg = app_dnf_package(app)
+        if not pkg:
+            raise ValueError(f"«{app.name}» no tiene paquete DNF confiable; usa Flatpak.")
+        if not distro.dnf:
+            raise ValueError("No se encontró dnf ni dnf5.")
+        return [[distro.dnf, "remove", "-y", pkg]]
     if app.source in ("dnf", "copr"):
         if not distro.dnf:
             raise ValueError("No se encontró dnf ni dnf5.")
@@ -53,13 +85,13 @@ def app_remove_commands(distro: DistroInfo, app: App) -> list[list[str]]:
     raise ValueError(f"Origen de app desconocido: {app.source!r}")
 
 
-def install_app(ctx: Context, app: App) -> None:
-    for argv in app_install_commands(ctx.distro, app):
+def install_app(ctx: Context, app: App, method: str = APP_METHOD_AUTO) -> None:
+    for argv in app_install_commands(ctx.distro, app, method):
         ctx.run(argv)
 
 
-def remove_app(ctx: Context, app: App) -> None:
-    for argv in app_remove_commands(ctx.distro, app):
+def remove_app(ctx: Context, app: App, method: str = APP_METHOD_AUTO) -> None:
+    for argv in app_remove_commands(ctx.distro, app, method):
         ctx.run(argv)
 
 

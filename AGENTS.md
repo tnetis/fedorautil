@@ -10,9 +10,12 @@ Herramienta para **Fedora tradicional con KDE Plasma o Xfce** (inspirada en
 WinUtil/Linutil) con un **núcleo Python**, tres frontends Python y una GUI de
 escritorio:
 
-- **TUI** (`fedorautil`, Textual) — interfaz por defecto en terminal.
-- **Web local** (`fedorautil web`, servidor HTTP en `127.0.0.1` + frontend sin build).
-- **CLI** (`fedorautil install/apply/...`, con `--dry-run`, `--yes`, `--json`).
+- **TUI** (`fedorautil`, Textual) — interfaz por defecto en terminal; tecla `m`
+  alterna el método de instalación (`catálogo` / `DNF confiable`).
+- **Web local** (`fedorautil web`, servidor HTTP en `127.0.0.1` + frontend sin
+  build); selector de método en la pestaña Instalar.
+- **CLI** (`fedorautil install/apply/...`, con `--dry-run`, `--yes`, `--json`;
+  `install`/`remove` aceptan `--source auto|dnf`).
 - **GUI de escritorio** (`gui/`, Rust + iced 0.13, tema oscuro, tipografía Inter
   incrustada e iconos SVG propios). Es un cliente de la API HTTP/SSE del
   backend; no reimplementa lógica de negocio.
@@ -92,7 +95,7 @@ fedorautil/                  # paquete Python
 ├── catalog/apps/*.toml      # apps; catalog/presets/*.toml
 ├── tui/{app.py,screens.py}  # Textual
 ├── web/server.py            # HTTP + SSE + auth; web/static/ sin build
-├── tests/                   # 175 tests unittest (fakes.py, support.py)
+├── tests/                   # 188 tests unittest (fakes.py, support.py)
 ├── docs/linutil.md          # análisis de Linutil y qué adoptar
 ├── gui/                     # GUI Rust + iced (ver gui/README.md)
 │   ├── src/{main,api,app,icons,theme}.rs
@@ -107,8 +110,8 @@ fedorautil/                  # paquete Python
 ## 4. Comandos de desarrollo y verificación
 
 ```bash
-# Tests Python (local). Sin Textual se omiten los 13 de TUI.
-python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 175 OK con Textual
+# Tests Python (local). Sin Textual se omiten los 14 de TUI.
+python3 -W error::RuntimeWarning -m unittest discover -s tests -t .  # 188 OK con Textual
 python3 -W error::RuntimeWarning -m unittest tests.test_tui          # requiere python3-textual
 node --check fedorautil/web/static/app.js             # sintaxis JS
 
@@ -145,11 +148,17 @@ category = "internet"         # internet|multimedia|graphics|office|development|
 source = "flatpak"            # dnf|flatpak|copr
 package = "org.ejemplo.MiApp" # id Flatpak o nombre del paquete RPM
 # requires = ["feature.rpmfusion-nonfree"]  # solo si depende de un feature
+# dnf_package = "firefox"    # alternativa DNF confiable (solo apps flatpak)
+# dnf_requires = ["feature.rpmfusion-free"]  # solo Fedora oficial/RPM Fusion
 # desktops = ["kde"]          # opcional, raro en apps
 # risk = "medium"             # low (defecto)|medium|high
 ```
 
 - Las apps `flatpak` reciben `feature.flathub` automáticamente.
+- `dnf_package` solo se permite en apps `flatpak`; debe ser un paquete real de
+  Fedora oficial o RPM Fusion (`dnf_requires` solo admite `feature.rpmfusion-free`
+  o `feature.rpmfusion-nonfree`). El método `--source dnf` / selector «DNF
+  confiable» usa esas operaciones `app.install.dnf` / `app.remove.dnf`.
 - Las `copr` requieren `copr = "owner/proyecto"` y `feature.dnf-plugins-core`.
 - Los IDs se validan al cargar el catálogo; si una app no existe o un preset la
   referencia mal, los tests fallan. Añade una entrada a

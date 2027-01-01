@@ -202,6 +202,25 @@ class StateAndPlanApiTests(WebTestBase):
         self.assertEqual(status, 400)
         self.assertIn("JSON inválido", raw.decode("utf-8"))
 
+    def test_plan_endpoint_dnf_confiable(self):
+        status, plan = self.api("POST", "/api/plan", {
+            "action": "install", "ids": ["firefox"], "source": "dnf",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(plan["source"], "dnf")
+        self.assertEqual([s["op"] for s in plan["steps"]], ["app.install.dnf"])
+        self.assertIn("dnf5 install -y firefox", plan["steps"][0]["detail"])
+        status, data = self.api("POST", "/api/plan", {
+            "action": "install", "ids": ["discord"], "source": "dnf",
+        })
+        self.assertEqual(status, 400)
+        self.assertEqual(data["kind"], "plan")
+        status, data = self.api("POST", "/api/plan", {
+            "action": "install", "ids": ["firefox"], "source": "snap",
+        })
+        self.assertEqual(status, 400)
+        self.assertEqual(data["kind"], "bad_request")
+
     def test_plan_endpoint_unsupported_system(self):
         distro = make_distro(supported=False, reason="Las ediciones atómicas no están soportadas.")
         runner = JobRunner(
@@ -262,6 +281,19 @@ class JobsApiTests(WebTestBase):
         self.assertEqual(status, 200)
         self.assertTrue(state["can_undo"])
         self.assertEqual(state["history"][0]["job_id"], job_id)
+
+    def test_install_dnf_job_streams_events(self):
+        status, resp = self.api("POST", "/api/jobs", {
+            "action": "install", "ids": ["firefox"], "source": "dnf",
+        })
+        self.assertEqual(status, 202, resp)
+        self.assertEqual(resp["plan"]["source"], "dnf")
+        sse_status, events = self.sse_events(f"/api/jobs/{resp['job_id']}/events")
+        self.assertEqual(sse_status, 200)
+        record = events[-1]["record"]
+        self.assertEqual(record["status"], "ok", record.get("error"))
+        self.assertEqual(self.launches[-1]["payload"]["steps"], [{"op": "app.install.dnf", "id": "firefox"}])
+        self.assertEqual(record["steps"][0]["op"], "app.install.dnf")
 
     def test_job_noop_when_nothing_to_do(self):
         probe = FakeContext(

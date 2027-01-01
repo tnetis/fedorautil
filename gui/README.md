@@ -9,8 +9,10 @@ HTTP y SSE: no duplica la lógica del motor, solo lo pinta y le pide planes.
 
 - **Instalar / Features / Tweaks**: búsqueda incremental, lista con estado
   (`instalado` / `aplicado`, `root`, riesgo, `solo Xfce`…), selección múltiple
-  con un clic, panel de detalles (resumen, estado, riesgo, impacto, requisitos,
-  flags de sesión/reinicio, reversibilidad).
+  con un clic y selector **Catálogo / DNF confiable** (solo paquetes de Fedora
+  oficial o RPM Fusion; las apps sin esa alternativa quedan deshabilitadas en
+  modo DNF), panel de detalles (resumen, estado, método, riesgo, impacto,
+  requisitos, flags de sesión/reinicio, reversibilidad).
 - **Ajustes**: tarjeta del sistema, presets con botón *Aplicar preset*,
   mantenimiento (actualizar DNF/Flatpak, limpiar el sistema, deshacer último
   cambio) e historial reciente.

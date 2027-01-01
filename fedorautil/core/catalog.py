@@ -13,7 +13,10 @@ from .errors import CatalogError
 DEFAULT_CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+DNF_PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,99}$")
 APP_SOURCES = ("dnf", "flatpak", "copr")
+# DNF alternativo solo desde Fedora oficial (sin repo extra) o RPM Fusion.
+TRUSTED_DNF_REQUIRES = {"feature.rpmfusion-free", "feature.rpmfusion-nonfree"}
 APP_CATEGORIES = ("internet", "multimedia", "graphics", "office", "development", "gaming", "system", "utilities")
 CATEGORY_LABELS = {
     "internet": "Internet",
@@ -40,11 +43,14 @@ class App:
     desktops: tuple[str, ...] = ()
     copr: str = ""
     risk: str = "low"
+    dnf_package: str = ""
+    dnf_requires: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["requires"] = list(self.requires)
         data["desktops"] = list(self.desktops)
+        data["dnf_requires"] = list(self.dnf_requires)
         return data
 
 
@@ -131,6 +137,20 @@ def _parse_app(entry: Any, where: str) -> App:
             raise CatalogError(f"{where}: escritorio inválido {desktop!r}.")
     requires = list(_str_tuple(entry, "requires", where))
     copr = str(entry.get("copr", "")).strip()
+    dnf_package = str(entry.get("dnf_package", "")).strip()
+    dnf_requires = list(_str_tuple(entry, "dnf_requires", where))
+    if dnf_package:
+        if source != "flatpak":
+            raise CatalogError(f"{where}: «dnf_package» solo se permite en apps de origen flatpak.")
+        if not DNF_PACKAGE_RE.fullmatch(dnf_package):
+            raise CatalogError(f"{where}: dnf_package inválido {dnf_package!r}.")
+    elif dnf_requires:
+        raise CatalogError(f"{where}: «dnf_requires» requiere declarar «dnf_package».")
+    for req in dnf_requires:
+        if req not in TRUSTED_DNF_REQUIRES:
+            raise CatalogError(
+                f"{where}: «{req}» no es una fuente DNF confiable (solo Fedora oficial y RPM Fusion)."
+            )
     if source == "flatpak" and "feature.flathub" not in requires:
         requires.append("feature.flathub")
     if source == "copr":
@@ -152,6 +172,8 @@ def _parse_app(entry: Any, where: str) -> App:
         desktops=desktops,
         copr=copr,
         risk=risk,
+        dnf_package=dnf_package,
+        dnf_requires=tuple(dnf_requires),
     )
 
 
@@ -218,7 +240,7 @@ def load_catalog(catalog_dir: Path | str | None = None, *, known_tweak_ids: Iter
 def validate_catalog(catalog: Catalog, tweak_ids: set[str]) -> None:
     """Valida que todas las referencias (requires, features, tweaks) existan."""
     for app in catalog.apps.values():
-        for req in app.requires:
+        for req in (*app.requires, *app.dnf_requires):
             if req not in tweak_ids:
                 raise CatalogError(f"App «{app.id}» requiere el tweak inexistente «{req}».")
     app_ids = set(catalog.apps)
@@ -246,6 +268,6 @@ def validate_catalog(catalog: Catalog, tweak_ids: set[str]) -> None:
                 if req not in tweak_ids:
                     raise CatalogError(f"Tweak «{tid}» requiere el tweak inexistente «{req}».")
     for app in catalog.apps.values():
-        for req in app.requires:
+        for req in (*app.requires, *app.dnf_requires):
             if req in tweak_ids and tweaks.get(req) is not None and tweaks[req].meta.section != "features":
                 raise CatalogError(f"App «{app.id}» requiere «{req}», que no es un feature.")

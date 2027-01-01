@@ -7,6 +7,7 @@ summary = "Editor de imágenes rasterizadas: retoque, capas y filtros."
 category = "graphics"
 source = "flatpak"
 package = "org.gimp.GIMP"
+dnf_package = "gimp"
 
 [[apps]]
 id = "inkscape"
@@ -15,6 +16,7 @@ summary = "Editor de gráficos vectoriales SVG, con herramientas profesionales."
 category = "graphics"
 source = "flatpak"
 package = "org.inkscape.Inkscape"
+dnf_package = "inkscape"
 
 [[apps]]
 id = "krita"
@@ -23,6 +25,7 @@ summary = "Pintura digital e ilustración, ideal para dibujo y cómic."
 category = "graphics"
 source = "flatpak"
 package = "org.kde.krita"
+dnf_package = "krita"
 
 [[apps]]
 id = "blender"
@@ -31,6 +34,7 @@ summary = "Suite de modelado 3D, animación, render y edición de vídeo."
 category = "graphics"
 source = "flatpak"
 package = "org.blender.Blender"
+dnf_package = "blender"
 
 [[apps]]
 id = "darktable"
@@ -39,3 +43,4 @@ summary = "Flujo de trabajo fotográfico: revelado RAW, catálogo y retoque."
 category = "graphics"
 source = "flatpak"
 package = "org.darktable.Darktable"
+dnf_package = "darktable"

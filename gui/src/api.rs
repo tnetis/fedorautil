@@ -70,6 +70,14 @@ pub struct AppItem {
     pub risk: String,
     #[serde(default)]
     pub installed: bool,
+    #[serde(default)]
+    pub installed_dnf: bool,
+    #[serde(default)]
+    pub dnf_package: String,
+    #[serde(default)]
+    pub dnf_ok: bool,
+    #[serde(default)]
+    pub dnf_requires: Vec<String>,
     #[serde(default = "default_true")]
     pub desktop_ok: bool,
     #[serde(default)]
@@ -220,6 +228,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
     #[serde(default)]
     pub notes: Vec<String>,
+    #[serde(default)]
+    pub source: String,
     #[serde(default)]
     pub pending_count: usize,
     #[serde(default)]
@@ -658,9 +668,20 @@ fn post_json(
 }
 
 /// `POST /api/plan`: calcula el plan sin ejecutar nada.
-pub fn post_plan(base: &str, cookie: &str, action: &str, ids: &[String]) -> Result<Plan, ApiError> {
-    let (status, text) = post_json(base, cookie, "/api/plan", &json!({ "action": action, "ids": ids }))
-        .map_err(ApiError::connection)?;
+pub fn post_plan(
+    base: &str,
+    cookie: &str,
+    action: &str,
+    ids: &[String],
+    source: &str,
+) -> Result<Plan, ApiError> {
+    let (status, text) = post_json(
+        base,
+        cookie,
+        "/api/plan",
+        &json!({ "action": action, "ids": ids, "source": source }),
+    )
+    .map_err(ApiError::connection)?;
     if status == 200 {
         serde_json::from_str(&text).map_err(|err| ApiError::internal(format!("Plan inválido del backend: {err}")))
     } else {
@@ -685,9 +706,20 @@ struct JobStartRaw {
 }
 
 /// `POST /api/jobs`: arranca el trabajo en el backend y devuelve su id.
-pub fn start_job(base: &str, cookie: &str, action: &str, ids: &[String]) -> Result<JobStart, ApiError> {
-    let (status, text) = post_json(base, cookie, "/api/jobs", &json!({ "action": action, "ids": ids }))
-        .map_err(ApiError::connection)?;
+pub fn start_job(
+    base: &str,
+    cookie: &str,
+    action: &str,
+    ids: &[String],
+    source: &str,
+) -> Result<JobStart, ApiError> {
+    let (status, text) = post_json(
+        base,
+        cookie,
+        "/api/jobs",
+        &json!({ "action": action, "ids": ids, "source": source }),
+    )
+    .map_err(ApiError::connection)?;
     if status == 202 || status == 200 {
         let raw: JobStartRaw = serde_json::from_str(&text)
             .map_err(|err| ApiError::internal(format!("Respuesta inválida de /api/jobs: {err}")))?;

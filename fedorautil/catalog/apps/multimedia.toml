@@ -7,6 +7,8 @@ summary = "Reproductor multimedia todoterreno: casi cualquier formato y DVD/red 
 category = "multimedia"
 source = "flatpak"
 package = "org.videolan.VLC"
+dnf_package = "vlc"
+dnf_requires = ["feature.rpmfusion-free"]
 
 [[apps]]
 id = "mpv"
@@ -15,6 +17,7 @@ summary = "Reproductor minimalista y muy eficiente, con aceleración por hardwar
 category = "multimedia"
 source = "flatpak"
 package = "io.mpv.Mpv"
+dnf_package = "mpv"
 
 [[apps]]
 id = "spotify"
@@ -31,6 +34,7 @@ summary = "Grabación de pantalla y streaming profesional."
 category = "multimedia"
 source = "flatpak"
 package = "com.obsproject.Studio"
+dnf_package = "obs-studio"
 risk = "medium"
 
 [[apps]]
@@ -40,6 +44,7 @@ summary = "Editor de vídeo no lineal de KDE, con línea de tiempo multipista."
 category = "multimedia"
 source = "flatpak"
 package = "org.kde.kdenlive"
+dnf_package = "kdenlive"
 
 [[apps]]
 id = "handbrake"
@@ -48,6 +53,8 @@ summary = "Conversor de vídeo con perfiles listos para dispositivos."
 category = "multimedia"
 source = "flatpak"
 package = "fr.handbrake.ghb"
+dnf_package = "handbrake"
+dnf_requires = ["feature.rpmfusion-free"]
 
 [[apps]]
 id = "audacity"
@@ -56,3 +63,4 @@ summary = "Editor de audio multipista para grabación y limpieza."
 category = "multimedia"
 source = "flatpak"
 package = "org.audacityteam.Audacity"
+dnf_package = "audacity"

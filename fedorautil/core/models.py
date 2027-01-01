@@ -11,6 +11,8 @@ from typing import Any
 # Operaciones atómicas que sabe ejecutar el motor y el helper root.
 OP_APP_INSTALL = "app.install"
 OP_APP_REMOVE = "app.remove"
+OP_APP_INSTALL_DNF = "app.install.dnf"
+OP_APP_REMOVE_DNF = "app.remove.dnf"
 OP_TWEAK_APPLY = "tweak.apply"
 OP_TWEAK_REVERT = "tweak.revert"
 OP_UPDATE_DNF = "update.dnf"
@@ -20,12 +22,18 @@ OP_CLEANUP = "maintenance.cleanup"
 ALL_OPS = {
     OP_APP_INSTALL,
     OP_APP_REMOVE,
+    OP_APP_INSTALL_DNF,
+    OP_APP_REMOVE_DNF,
     OP_TWEAK_APPLY,
     OP_TWEAK_REVERT,
     OP_UPDATE_DNF,
     OP_UPDATE_FLATPAK,
     OP_CLEANUP,
 }
+
+APP_METHOD_AUTO = "auto"
+APP_METHOD_DNF = "dnf"
+APP_METHODS = (APP_METHOD_AUTO, APP_METHOD_DNF)
 
 # Acciones de alto nivel que entienden la CLI, la web y la TUI.
 ACTION_INSTALL = "install"
@@ -118,6 +126,7 @@ class Plan:
     steps: list[Step] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    source: str = APP_METHOD_AUTO
 
     @property
     def pending(self) -> list[Step]:
@@ -146,6 +155,7 @@ class Plan:
             "steps": [s.to_dict() for s in self.steps],
             "warnings": list(self.warnings),
             "notes": list(self.notes),
+            "source": self.source,
             "pending_count": len(self.pending),
             "needs_root": self.needs_root,
             "relogin": self.relogin,

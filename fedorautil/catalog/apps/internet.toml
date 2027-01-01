@@ -7,6 +7,7 @@ summary = "Navegador web de Mozilla, rápido y con bloqueo de rastreadores."
 category = "internet"
 source = "flatpak"
 package = "org.mozilla.firefox"
+dnf_package = "firefox"
 
 [[apps]]
 id = "chromium"
@@ -15,6 +16,7 @@ summary = "Navegador open source basado en Chrome, sin servicios de Google."
 category = "internet"
 source = "flatpak"
 package = "org.chromium.Chromium"
+dnf_package = "chromium"
 
 [[apps]]
 id = "thunderbird"
@@ -23,6 +25,7 @@ summary = "Cliente de correo, calendario y chats de Mozilla."
 category = "internet"
 source = "flatpak"
 package = "org.mozilla.Thunderbird"
+dnf_package = "thunderbird"
 
 [[apps]]
 id = "transmission"
@@ -31,6 +34,7 @@ summary = "Cliente BitTorrent ligero y sencillo."
 category = "internet"
 source = "flatpak"
 package = "com.transmissionbt.Transmission"
+dnf_package = "transmission-gtk"
 
 [[apps]]
 id = "qbittorrent"
@@ -39,6 +43,7 @@ summary = "Cliente BitTorrent con búsqueda integrada y muchas opciones."
 category = "internet"
 source = "flatpak"
 package = "org.qbittorrent.qBittorrent"
+dnf_package = "qbittorrent"
 
 [[apps]]
 id = "discord"
